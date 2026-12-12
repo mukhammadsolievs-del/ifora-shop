@@ -147,6 +147,7 @@
     <header class="hdr">
       <div class="hdr-row">
         <div class="logo">IFORA<small>HANDMADE CANDLES</small></div>
+        ${ui.admin ? `<button class="pill" data-go="prices">✏️ Narxlar</button>` : ""}
       </div>
       <div class="search">${ICON.search}<input id="q" type="search" placeholder="Sham, sovg'a, rang..." value="${esc(ui.q)}" autocomplete="off"><button class="clr" id="qClr" ${ui.q ? "" : "hidden"} aria-label="Tozalash">✕</button></div>
     </header>
@@ -295,6 +296,49 @@
     </div>`;
   };
 
+  // Narxlarni tahrirlash (faqat admin ko'radi)
+  const priceRows = (p) => {
+    const vo = p.options.find((o) => o.prices);
+    return vo ? vo.values.map((v, i) => [v, vo.prices[i] || p.price, i]) : [[p.unit ? "1 " + p.unit : "Narxi", p.price, 0]];
+  };
+  screens.prices = () => `<div class="page-h">${backBtn()}<h2>Narxlar</h2></div>
+    <p class="hint">Yangi narxni yozing va «Saqlash»ni bosing. Mijozlar ~1 daqiqada yangi narxni ko'radi.</p>
+    ${PRODUCTS.map((p) => `<div class="pe"><img src="${esc(p.image)}" alt="">
+      <div class="info"><h3>${esc(p.name)}</h3>
+      ${priceRows(p).map(([label, val, i]) => `<label class="pr-row"><span>${esc(label)}</span>
+        <input inputmode="numeric" autocomplete="off" data-ppid="${p.id}" data-pi="${i}" value="${val}"><em>so'm</em></label>`).join("")}
+      </div></div>`).join("")}
+    <div style="height:12px"></div>`;
+
+  async function savePrices() {
+    const map = {}, names = {};
+    let bad = false;
+    document.querySelectorAll("[data-ppid]").forEach((inp) => {
+      const n = parseInt(inp.value.replace(/\D/g, ""), 10);
+      inp.classList.toggle("bad", !(n > 0));
+      if (!(n > 0)) bad = true;
+      (map[inp.dataset.ppid] = map[inp.dataset.ppid] || [])[+inp.dataset.pi] = n;
+      names[inp.dataset.ppid] = byId[inp.dataset.ppid].name;
+    });
+    if (bad) { notify("error"); return toast("Narxni to'g'ri yozing"); }
+    const btn = document.querySelector("[data-saveprices]");
+    if (btn) { btn.disabled = true; btn.textContent = "Saqlanmoqda..."; }
+    try {
+      const r = await fetch(API + "prices", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ initData: tg.initData, action: "save", prices: map, names }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.error || r.status);
+      applyPrices(j.prices);
+      notify("success"); toast("Narxlar saqlandi ✓");
+      back();
+    } catch (e) {
+      notify("error"); toast("Saqlab bo'lmadi, qayta urinib ko'ring");
+      drawChrome();
+    }
+  }
+
   screens.orders = () => {
     if (!orders.length) return `<div class="page-h"><h2>Buyurtmalar</h2></div>
       <div class="empty"><div class="ico">❦</div><div class="big">Hali buyurtma yo'q</div>Bergan buyurtmalaringiz shu yerda saqlanadi.<button class="main-btn center" data-tab="home">Do'konga o'tish</button></div>`;
@@ -315,6 +359,8 @@
 
     if (route.name === "cart" && cart.length) {
       barHTML = `<button class="main-btn" data-go="checkout"><span>Rasmiylashtirish</span><span>${fmt(subtotal())}</span></button>`;
+    } else if (route.name === "prices") {
+      barHTML = `<button class="main-btn center" data-saveprices>Saqlash</button>`;
     } else if (route.name === "checkout") {
       barHTML = `<button class="main-btn" data-submit><span>Buyurtma berish</span><span>${fmt(subtotal() + deliveryObj().price)}</span></button>`;
     } else if (route.name === "product") {
@@ -403,6 +449,7 @@
     return !first;
   }
 
+  const API = CONFIG.apiBase || "api/";
   const chatReady = !!CONFIG.telegramUsername && CONFIG.telegramUsername !== "IFORA_USERNAME";
 
   async function sendViaBot(order) {
@@ -517,6 +564,7 @@
     // checkout
     if (ds.dl) { form.delivery = ds.dl; store.set("ifora_form", form); haptic(); return refresh(); }
     if ("submit" in ds) { haptic("medium"); return submit(); }
+    if ("saveprices" in ds) { haptic("medium"); return savePrices(); }
 
     // orders
     if (ds.resend) { const o = orders.find((x) => x.no === ds.resend); if (o) openChat(o.text); return; }
@@ -548,5 +596,35 @@
     clearTimeout(tt); tt = setTimeout(() => t.classList.remove("on"), 1500);
   }
 
-  draw();
+  // =================== jonli narxlar + admin ===================
+  function applyPrices(map) {
+    for (const [id, arr] of Object.entries(map || {})) {
+      const p = byId[id];
+      if (!p || !Array.isArray(arr) || !arr.length) continue;
+      const vo = p.options.find((o) => o.prices);
+      if (vo) {
+        vo.prices = vo.values.map((_, i) => (arr[i] > 0 ? arr[i] : vo.prices[i]));
+        p.price = vo.prices[0];
+      } else if (arr[0] > 0) p.price = arr[0];
+    }
+  }
+
+  let drawn = false;
+  const firstDraw = () => { if (!drawn) { drawn = true; draw(); } };
+  fetch(API + "prices")
+    .then((r) => r.json())
+    .then((j) => { applyPrices(j.prices); if (drawn) refresh(); })
+    .catch(() => {})
+    .finally(firstDraw);
+  setTimeout(firstDraw, 1500); // tarmoq sekin bo'lsa ham kutib qolmaslik uchun
+
+  if (inTG) {
+    fetch(API + "prices", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ initData: tg.initData, action: "check" }),
+    })
+      .then((r) => r.json())
+      .then((j) => { if (j.admin) { ui.admin = true; if (drawn && route.name === "home") refresh(); } })
+      .catch(() => {});
+  }
 })();

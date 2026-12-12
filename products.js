@@ -36,7 +36,7 @@ const CATEGORIES = [
 // Vitrina tepasidagi aylanadigan bannerlar.
 // category — bosilganda shu turkum ochiladi; product — shu mahsulot ochiladi
 const BANNERS = [
-  { title: "Sevganlaringizga tayyor sovg'a", text: "Lentali qutilar, 105 000 so'mdan", image: "images/love-box.jpg", category: "gift" },
+  { title: "Sevganlaringizga tayyor sovg'a", text: "Lentali qutilar — tayyor sovg'a", image: "images/love-box.jpg", category: "gift" },
   { title: "Pionlar qutisi — yangi", text: "Qo'lda yasalgan 3 ta pion sham", image: "images/peony-box.jpg", product: "peony-box" },
   { title: "To'y va bayramlarga", text: "Romashka shamlar mehmonlar uchun", image: "images/daisy.jpg", product: "daisy" },
 ];
@@ -44,7 +44,8 @@ const BANNERS = [
 // ---------------------------------------------------------------------
 //  MAHSULOTLAR
 //  image  — rasm fayli (miniapp/images/ papkasiga qo'ying)
-//  price  — narx so'mda (VAQTINCHA, o'zingiz to'g'irlang)
+//  price  — boshlang'ich narx so'mda. Haqiqiy narxlarni Ifora opa do'konning o'zida
+//           "✏️ Narxlar" tugmasi orqali o'zgartiradi — ular shu yerdagi narxdan ustun turadi.
 //  unit   — narx birligi, masalan "dona" → "50 000 so'm / dona" (ixtiyoriy)
 //  oldPrice — chegirmadan oldingi narx (ixtiyoriy, chizilgan bo'lib chiqadi)
 //  hit    — true bo'lsa "Xitlar" bo'limida ko'rinadi

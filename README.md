@@ -42,6 +42,15 @@ Buyurtma raqami (`IF-123456`) bilan tayyor xabar Ifora opaning Telegram chatida 
 - Vercel sozlamalari (Environment Variables): `BOT_TOKEN`, `WEBHOOK_SECRET`, `ADMIN_CHAT_ID`
   (Ifora opa botga `/id` yozsa, bot uning chat ID raqamini aytadi).
 - O'zgartirish kiritgach: `npx vercel deploy --prod` (sayt) va `git push` (GitHub nusxasi).
+
+## Narxlarni o'zgartirish (dasturchisiz)
+
+1. Ifora opa (admin akkaunt) botda **Do'kon**ni ochadi — tepada **✏️ Narxlar** tugmasi chiqadi (mijozlarga ko'rinmaydi).
+2. Kerakli narxni yozadi va **Saqlash**ni bosadi. Mijozlar ~1 daqiqada yangi narxni ko'radi.
+3. Narxlar bot chatidagi 📌 pin qilingan "IFORA narxlari" xabarida saqlanadi — **uni o'chirmang va boshqa xabarni pin qilmang**.
+   Har saqlashda yangi xabar keladi — bu narxlar tarixi ham bo'ladi.
+
+`products.js` dagi `price` — faqat boshlang'ich (zaxira) narx. Yangi mahsulot, rasm yoki nom qo'shish hali kod orqali.
 - Bot nomi, tavsifi, logotipi va menyu tugmasi: GitHub → Actions → "Setup Telegram bot" → Run workflow
   (sozlamalar `.github/workflows/setup-bot.yml` ichida, token `BOT_TOKEN` secret'da).
 

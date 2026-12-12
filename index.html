@@ -223,6 +223,18 @@
   .order .bottom{display:flex;justify-content:space-between;align-items:center}
   .order .pill{height:32px}
 
+  .hint{margin:2px 16px 6px;color:var(--muted);font-size:13px}
+  .pe{display:flex;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line)}
+  .pe img{width:58px;height:70px;border-radius:10px;object-fit:cover;flex:none;background:var(--card)}
+  .pe .info{flex:1;min-width:0}
+  .pe h3{font-size:14px;font-weight:500;margin-bottom:6px}
+  .pr-row{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;color:var(--muted)}
+  .pr-row span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pr-row input{width:112px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--field);padding:0 10px;font-size:16px;font-weight:600;text-align:right;outline:none;color:var(--ink)}
+  .pr-row input:focus{border-color:var(--accent)}
+  .pr-row input.bad{border-color:#d33}
+  .pr-row em{font-style:normal;font-size:12px}
+  .hdr .pill{height:34px}
   .toast{position:fixed;left:50%;top:14px;transform:translate(-50%,-20px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:13px;font-weight:500;opacity:0;transition:.25s;z-index:60;pointer-events:none;white-space:nowrap}
   .toast.on{opacity:1;transform:translate(-50%,0)}
 </style>
