@@ -54,6 +54,13 @@ Buyurtma raqami (`IF-123456`) bilan tayyor xabar Ifora opaning Telegram chatida 
 4. Hammasi bot chatidagi 📌 pin qilingan **ifora-catalog.json** hujjatida saqlanadi (rasmlar — Telegram serverlarida).
    **Uni o'chirmang va boshqa xabarni pin qilmang.** Har o'zgarishda yangi hujjat keladi — bu tarix ham bo'ladi.
 
+## Foydalanuvchilar
+
+✏️ Tahrirlash → 👥 Foydalanuvchilar: jami, bugun, 7 kunda, xaridorlar soni va ro'yxat (ism, @username,
+qayerdan kelgan: /start, do'kon yoki buyurtma; kirgan sanasi, buyurtmalar soni). @username bosilsa — chat ochiladi.
+"Yangi foydalanuvchi haqida xabar" yoqilsa, har yangi odam kirganda chatga xabar keladi.
+Ro'yxat faqat adminga ko'rinadi va ochiq API'da chiqmaydi. Hisob 2026-12-12 dan boshlangan.
+
 ## Bannerlar
 
 - **Avtomatik:** har buyurtmada sotilgan mahsulotlar sanaladi (jim, chatga xabar tushmaydi). Vitrinada o'zi

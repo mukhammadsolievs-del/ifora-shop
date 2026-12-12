@@ -332,7 +332,8 @@
     return vo ? vo.values.map((v, i) => [v, vo.prices[i] || p.price, i]) : [[p.unit ? "1 " + p.unit : "Narxi", p.price, 0]];
   };
   screens.prices = () => `<div class="page-h">${backBtn()}<h2>Mahsulotlar</h2></div>
-    <div class="adm-actions"><button class="add-new" data-edit="new">➕ Yangi mahsulot</button><button class="add-new alt" data-go="banners">🖼 Bannerlar</button></div>
+    <div class="adm-actions"><button class="add-new" data-edit="new">➕ Yangi mahsulot</button><button class="add-new alt" data-go="banners">🖼 Bannerlar</button>
+      <button class="add-new alt full" data-users>👥 Foydalanuvchilar</button></div>
     <p class="hint">📷 Rasmga bosing — rasm almashadi. ✏️ — nom, tavsif, turkum, o'chirish.<br>💰 Narxni yozib, pastdagi «Saqlash»ni bosing. Mijozlar ~1 daqiqada yangilanishni ko'radi.</p>
     ${PRODUCTS.map((p) => `<div class="pe" id="pe-${p.id}">
       <button class="pe-ph" data-photo="${p.id}" aria-label="Rasmni almashtirish"><img src="${esc(p.image)}" alt=""><span>📷</span></button>
@@ -462,6 +463,56 @@
       notify("success"); toast("O'chirildi");
       back();
     } catch (e) { notify("error"); toast("O'chirib bo'lmadi"); }
+  }
+
+  // =================== foydalanuvchilar (admin) ===================
+  const SRC = { start: "🤖 /start", app: "🛍 Do'kon", order: "🧾 Buyurtma" };
+  const dt = (ts) => { const d = new Date(ts); return d.toLocaleDateString("ru-RU") + " " + d.toTimeString().slice(0, 5); };
+
+  function openUsers() {
+    ui.usersData = null; ui.usersQ = "";
+    go("users");
+    adminPost({ action: "users" })
+      .then((j) => { ui.usersData = j; if (route.name === "users") refresh(); })
+      .catch(() => { ui.usersData = { error: true }; if (route.name === "users") refresh(); });
+  }
+  screens.users = () => {
+    const D = ui.usersData;
+    const head = `<div class="page-h">${backBtn()}<h2>Foydalanuvchilar</h2></div>`;
+    if (!D) return head + `<p class="hint" style="padding:30px 0;text-align:center">Yuklanmoqda...</p>`;
+    if (D.error) return head + `<p class="hint" style="padding:30px 0;text-align:center">Yuklab bo'lmadi. Orqaga qaytib, qayta oching.</p>`;
+    const list = Object.entries(D.users || {}).map(([id, r]) => Object.assign({ id }, r)).sort((a, b) => (b.f || 0) - (a.f || 0));
+    const day0 = new Date(); day0.setHours(0, 0, 0, 0);
+    const today = list.filter((r) => r.f >= day0.getTime()).length;
+    const week = list.filter((r) => r.f >= Date.now() - 7 * 864e5).length;
+    const buyers = list.filter((r) => r.o > 0).length;
+    const q = (ui.usersQ || "").toLowerCase();
+    const shown = q ? list.filter((r) => ((r.n || "") + " " + (r.u || "")).toLowerCase().includes(q)) : list;
+    const notify = !!(D.settings || {}).notifyUsers;
+    return head + `
+    <div class="kpis"><div><b>${list.length}</b>Jami</div><div><b>${today}</b>Bugun</div><div><b>${week}</b>7 kunda</div><div><b>${buyers}</b>Xaridor</div></div>
+    <button class="pf-toggle ${notify ? "on" : ""}" data-unotify style="margin:12px 16px 0;width:calc(100% - 32px)"><span class="sw"></span>
+      <span>Yangi foydalanuvchi haqida xabar<small class="note" style="margin:2px 0 0">Har yangi odam kirganda chatingizga xabar keladi</small></span></button>
+    ${list.length > 8 ? `<div class="search" style="margin:12px 16px 0">${ICON.search}<input id="uq" type="search" placeholder="Ism yoki @username" value="${esc(ui.usersQ || "")}" autocomplete="off"></div>` : ""}
+    <div id="ulist">${usersRows(shown)}</div>
+    <p class="hint" style="margin-top:12px">Ro'yxatda: botga /start yozganlar, do'konni ochganlar va buyurtma berganlar${list.length ? ` (${dt(Math.min(...list.map((r) => r.f))).split(" ")[0]} dan beri)` : ""}.</p>
+    <div style="height:12px"></div>`;
+  };
+  function usersRows(list) {
+    if (!list.length) return `<p class="hint" style="padding:20px 0;text-align:center">Hali hech kim yo'q.</p>`;
+    return list.map((r) => `<div class="urow">
+      <div class="av">${esc((r.n || r.u || "?").trim().charAt(0).toUpperCase())}</div>
+      <div class="info"><h3>${esc(r.n || "—")}${r.o ? ` <span class="ob">🧾 ${r.o}</span>` : ""}</h3>
+        <small>${r.u ? `<button class="ulink" data-uopen="${esc(r.u)}">@${esc(r.u)}</button> · ` : ""}${SRC[r.src] || ""}</small>
+        <small>Kirgan: ${dt(r.f)}${r.l && r.l - r.f > 3600e3 ? ` · oxirgi: ${dt(r.l)}` : ""}</small></div></div>`).join("");
+  }
+  async function toggleNotify() {
+    const next = !((ui.usersData && ui.usersData.settings) || {}).notifyUsers;
+    try {
+      const j = await adminPost({ action: "settings", notifyUsers: next });
+      applyCatalog(j); ui.usersData.settings = j.settings;
+      notify("success"); toast(next ? "Xabarlar yoqildi" : "Xabarlar o'chirildi"); refresh();
+    } catch (e) { notify("error"); toast("Saqlab bo'lmadi"); }
   }
 
   // =================== bannerlar (admin) ===================
@@ -783,6 +834,9 @@
     if ("bsave" in ds) { haptic("medium"); return saveBanner(); }
     if ("bdel" in ds) { haptic(); return removeBanner(); }
     if ("autob" in ds) { haptic(); return toggleAuto(); }
+    if ("users" in ds) { haptic(); route.scroll = window.scrollY; return openUsers(); }
+    if ("unotify" in ds) { haptic(); return toggleNotify(); }
+    if (ds.uopen) { const url = "https://t.me/" + ds.uopen; if (inTG) tg.openTelegramLink(url); else window.open(url, "_blank"); return; }
 
     // orders
     if (ds.resend) { const o = orders.find((x) => x.no === ds.resend); if (o) openChat(o.text); return; }
@@ -799,6 +853,14 @@
   });
 
   document.addEventListener("input", (e) => {
+    if (e.target.id === "uq") {
+      ui.usersQ = e.target.value.trim();
+      const q = ui.usersQ.toLowerCase();
+      const list = Object.entries((ui.usersData && ui.usersData.users) || {}).map(([id, r]) => Object.assign({ id }, r))
+        .sort((a, b) => (b.f || 0) - (a.f || 0)).filter((r) => !q || ((r.n || "") + " " + (r.u || "")).toLowerCase().includes(q));
+      $("#ulist").innerHTML = usersRows(list);
+      return;
+    }
     if (e.target.dataset && e.target.dataset.bf && ui.bdraft) {
       ui.bdraft[e.target.dataset.bf] = e.target.value;
       const f = e.target.closest(".f"); if (f) f.classList.remove("err");

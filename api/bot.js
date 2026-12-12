@@ -1,5 +1,6 @@
 // Telegram webhook: /start, /id va boshqa xabarlarga javob.
 const { tg, appUrl, SECRET, ADMIN, ADMIN_USERNAME } = require("./_tg");
+const { trackUser } = require("./_store");
 
 const shopButton = (url) => ({ inline_keyboard: [[{ text: "🕯 Do'konni ochish", web_app: { url } }]] });
 
@@ -53,6 +54,10 @@ module.exports = async (req, res) => {
     }
   } catch (e) {
     console.error(e);
+  }
+  // Botga kirganlarni qayd etish (faqat /start — har xabarda emas)
+  if (text.startsWith("/start")) {
+    try { await trackUser(msg.from, "start"); } catch (e) { console.error("track", e); }
   }
   res.status(200).end();
 };

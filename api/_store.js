@@ -28,7 +28,7 @@ async function fileBuffer(file_id) {
 }
 
 async function loadState() {
-  const empty = { prices: {}, images: {}, names: {}, items: {}, removed: [], banners: null, sales: {}, settings: {} };
+  const empty = { prices: {}, images: {}, names: {}, items: {}, removed: [], banners: null, sales: {}, settings: {}, users: {} };
   if (!ADMIN()) return empty;
   const r = await tg("getChat", { chat_id: ADMIN() });
   const pm = r.ok && r.result && r.result.pinned_message;
@@ -39,6 +39,7 @@ async function loadState() {
     return {
       prices: j.prices || {}, images: j.images || {}, names: j.names || {}, items: j.items || {}, removed: j.removed || [],
       banners: Array.isArray(j.banners) ? j.banners : null, sales: j.sales || {}, settings: j.settings || {},
+      users: j.users || {},
       _pin: pm.message_id,
     };
   }
@@ -56,9 +57,11 @@ function caption(state, note) {
   const fmt = (n) => n.toLocaleString("ru-RU").replace(/ /g, " ");
   const removed = new Set(state.removed || []);
   const lines = Object.entries(state.prices).filter(([id]) => !removed.has(id)).map(([id, a]) => `• ${state.names[id] || id}: ${a.map(fmt).join(" / ")}`);
+  const usersN = Object.keys(state.users || {}).length;
   return [
     "📌 IFORA katalogi — bu xabarni o'chirmang va boshqa xabarni pin qilmang.",
     `${note} · ${when}`,
+    usersN ? `👥 Foydalanuvchilar: ${usersN}` : "",
     "",
     ...lines,
   ].join("\n").slice(0, 1024);
@@ -69,6 +72,7 @@ function stateFile(state) {
     prices: state.prices, images: state.images, names: state.names,
     items: state.items || {}, removed: state.removed || [],
     banners: state.banners || null, sales: state.sales || {}, settings: state.settings || {},
+    users: state.users || {},
     updated: new Date().toISOString(),
   }, null, 1);
   return new Blob([json], { type: "application/json" });
@@ -111,4 +115,29 @@ async function saveQuiet(state, note) {
   if (!r.ok) return saveState(state, note);
 }
 
-module.exports = { loadState, saveState, saveQuiet, uploadPhoto, fileBuffer };
+// Foydalanuvchini qayd etish: yangi bo'lsa qo'shadi, ism/username/oxirgi kirishni yangilaydi.
+// mutate(st, rec) — qo'shimcha o'zgarish (masalan buyurtma sotuvlari) shu saqlashga qo'shiladi.
+async function trackUser(u, src, mutate) {
+  if (!u || !u.id || !ADMIN()) return null;
+  const st = await loadState();
+  const now = Date.now(), key = String(u.id);
+  const isNew = !st.users[key];
+  const rec = st.users[key] || { f: now, src };
+  let changed = isNew;
+  const name = [u.first_name, u.last_name].filter(Boolean).join(" ").replace(/[\n\r]/g, " ").slice(0, 60);
+  const uname = String(u.username || "").slice(0, 40);
+  if (rec.n !== name || (rec.u || "") !== uname) { rec.n = name; rec.u = uname; changed = true; }
+  if (!rec.l || now - rec.l > 12 * 3600 * 1000) { rec.l = now; changed = true; }
+  if (mutate) { mutate(st, rec); changed = true; }
+  st.users[key] = rec;
+  if (changed) await saveQuiet(st, isNew ? "👤 Yangi foydalanuvchi" : "📊 Yangilandi");
+  if (isNew && st.settings.notifyUsers) {
+    await tg("sendMessage", {
+      chat_id: ADMIN(), disable_notification: true,
+      text: `👤 Yangi foydalanuvchi: ${name || "—"}${uname ? " (@" + uname + ")" : ""}\nJami: ${Object.keys(st.users).length}`,
+    }).catch(() => {});
+  }
+  return { isNew };
+}
+
+module.exports = { loadState, saveState, saveQuiet, uploadPhoto, fileBuffer, trackUser };

@@ -7,7 +7,7 @@
 // POST { initData, action:"product", id|null, fields, data } → yangi mahsulot (id yo'q) yoki tahrirlash
 // POST { initData, action:"remove", id }                   → mahsulotni o'chirish
 const { checkInitData, ADMIN } = require("./_tg");
-const { loadState, saveState, uploadPhoto } = require("./_store");
+const { loadState, saveState, uploadPhoto, trackUser } = require("./_store");
 
 const ID_RE = /^[a-z0-9-]{1,40}$/i;
 const clip = (s, n = 60) => String(s || "").replace(/[\n\r]+/g, " ").trim().slice(0, n);
@@ -50,7 +50,11 @@ module.exports = async (req, res) => {
   const { initData, action } = req.body || {};
   const auth = checkInitData(initData);
   const isAdmin = !!(auth && auth.user && ADMIN() && String(auth.user.id) === ADMIN());
-  if (action === "check") return res.status(200).json({ ok: true, admin: isAdmin });
+  if (action === "check") {
+    // Do'kon ochildi — foydalanuvchini qayd etamiz (yangi bo'lsa yoki 12 soatdan keyin)
+    if (auth && auth.user) { try { await trackUser(auth.user, "app"); } catch (e) { console.error("track", e); } }
+    return res.status(200).json({ ok: true, admin: isAdmin });
+  }
   if (!isAdmin) return res.status(403).json({ ok: false, error: "not_admin" });
 
   try {
@@ -166,14 +170,23 @@ module.exports = async (req, res) => {
     if (action === "maintenance") {
       if (req.body.resetBanners) st.banners = null;
       (Array.isArray(req.body.salesRemove) ? req.body.salesRemove : []).forEach((id) => { delete st.sales[id]; });
+      (Array.isArray(req.body.usersRemove) ? req.body.usersRemove : []).forEach((id) => { delete st.users[String(id)]; });
       await saveState(st, "🛠 Xizmat: tiklash");
       return res.status(200).json(out(st));
     }
 
     if (action === "settings") {
-      st.settings = Object.assign({}, st.settings, { autoBanners: !!req.body.autoBanners });
-      await saveState(st, `⚙️ Avtomatik bannerlar: ${st.settings.autoBanners ? "yoqildi" : "o'chirildi"}`);
+      const s = Object.assign({}, st.settings), notes = [];
+      if ("autoBanners" in req.body) { s.autoBanners = !!req.body.autoBanners; notes.push(`avtomatik bannerlar ${s.autoBanners ? "yoqildi" : "o'chirildi"}`); }
+      if ("notifyUsers" in req.body) { s.notifyUsers = !!req.body.notifyUsers; notes.push(`yangi foydalanuvchi xabari ${s.notifyUsers ? "yoqildi" : "o'chirildi"}`); }
+      st.settings = s;
+      await saveState(st, "⚙️ " + (notes.join(", ") || "Sozlamalar"));
       return res.status(200).json(out(st));
+    }
+
+    // Foydalanuvchilar ro'yxati — faqat admin uchun (ochiq GET'da hech qachon chiqmaydi)
+    if (action === "users") {
+      return res.status(200).json({ ok: true, users: st.users || {}, settings: st.settings || {} });
     }
 
     return res.status(400).json({ ok: false, error: "action" });
