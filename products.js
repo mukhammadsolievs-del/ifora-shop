@@ -4,7 +4,8 @@
 // =====================================================================
 
 const CONFIG = {
-  // Buyurtmalar keladigan Telegram username (@ belgisisiz!)
+  // Buyurtmalar bot orqali Ifora opaga keladi (server: api/order).
+  // Zaxira: bot ishlamasa, shu Telegram username chatiga matn bilan ochiladi (@ belgisisiz).
   telegramUsername: "IFORA_USERNAME",
 
   // Instagram sahifa

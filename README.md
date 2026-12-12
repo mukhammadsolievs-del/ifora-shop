@@ -36,9 +36,12 @@ Buyurtma raqami (`IF-123456`) bilan tayyor xabar Ifora opaning Telegram chatida 
 
 ## Hozirgi holat (joylangan)
 
-- Mini app: https://mukhammadsolievs-del.github.io/ifora-shop/ (GitHub Pages)
-- Bot: https://t.me/Iforacandles_bot — menyuda "Do'kon" tugmasi, IFORA logotipi, tavsif.
-- O'zgartirish kiritgach `git add -A`, `git commit`, `git push` qiling, ~1 daqiqada saytda yangilanadi.
+- Mini app va bot serveri: https://ifora-shop.vercel.app (Vercel)
+- Bot: https://t.me/Iforacandles_bot — /start'ga javob beradi, menyuda "Do'kon" tugmasi, IFORA logotipi.
+- Buyurtmalar bot orqali Ifora opaning chatiga keladi (`api/order.js`), mijozga tasdiq xabari boradi.
+- Vercel sozlamalari (Environment Variables): `BOT_TOKEN`, `WEBHOOK_SECRET`, `ADMIN_CHAT_ID`
+  (Ifora opa botga `/id` yozsa, bot uning chat ID raqamini aytadi).
+- O'zgartirish kiritgach: `npx vercel deploy --prod` (sayt) va `git push` (GitHub nusxasi).
 - Bot nomi, tavsifi, logotipi va menyu tugmasi: GitHub → Actions → "Setup Telegram bot" → Run workflow
   (sozlamalar `.github/workflows/setup-bot.yml` ichida, token `BOT_TOKEN` secret'da).
 

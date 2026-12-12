@@ -268,6 +268,18 @@
 
   screens.done = () => {
     const o = ui.lastOrder;
+    if (o.sent) return `<div class="done">
+      <div class="ico">✓</div>
+      <h2>Buyurtma qabul qilindi!</h2>
+      <div class="no">№ ${esc(o.no)}</div>
+      <div class="steps">
+        <div><b>1</b><span>Buyurtmangiz Iforaga yuborildi.</span></div>
+        <div><b>2</b><span>Bot chatida tasdiq xabari keladi.</span></div>
+        <div><b>3</b><span>Ifora narx va yetkazib berishni tasdiqlash uchun siz bilan bog'lanadi.</span></div>
+      </div>
+      <button class="main-btn center" data-tab="home">Do'konga qaytish</button>
+      <button class="ghost" data-tab="orders">Buyurtmalarim</button>
+    </div>`;
     return `<div class="done">
       <div class="ico">✓</div>
       <h2>Buyurtma tayyor!</h2>
@@ -291,7 +303,7 @@
         <div class="top"><span class="no">№ ${esc(o.no)}</span><span class="d">${esc(o.date)}</span></div>
         <ul>${o.items.map((i) => `<li>${esc(i.name)}${i.opts ? " (" + esc(i.opts) + ")" : ""} × ${i.qty}</li>`).join("")}</ul>
         <div class="bottom"><span class="price" style="margin:0">${fmt(o.total)}</span>
-          <span style="display:flex;gap:6px"><button class="pill" data-repeat="${esc(o.no)}">Takrorlash</button><button class="pill" data-resend="${esc(o.no)}">Chatda ochish</button></span></div>
+          <span style="display:flex;gap:6px"><button class="pill" data-repeat="${esc(o.no)}">Takrorlash</button>${chatReady && !o.sent ? `<button class="pill" data-resend="${esc(o.no)}">Chatda ochish</button>` : ""}</span></div>
       </div>`).join("")}<div style="height:12px"></div>`;
   };
 
@@ -391,7 +403,23 @@
     return !first;
   }
 
-  function submit() {
+  const chatReady = !!CONFIG.telegramUsername && CONFIG.telegramUsername !== "IFORA_USERNAME";
+
+  async function sendViaBot(order) {
+    if (!inTG) return false;
+    try {
+      const r = await fetch(CONFIG.orderApi || "api/order", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ initData: tg.initData, text: order.text, no: order.no }),
+      });
+      const j = await r.json().catch(() => ({}));
+      return r.ok && j.ok;
+    } catch (e) { return false; }
+  }
+
+  async function submit() {
+    if (ui.sending) return;
     if (!validate()) { notify("error"); return; }
     const d = deliveryObj();
     const u = inTG && tg.initDataUnsafe.user;
@@ -415,11 +443,27 @@
     ].filter((x) => x !== null).join("\n");
 
     const order = { no, date, items, total, delivery: d.name, text };
+
+    ui.sending = true;
+    const btn = document.querySelector("[data-submit]");
+    if (btn) { btn.disabled = true; btn.innerHTML = "<span>Yuborilmoqda...</span>"; btn.classList.add("center"); }
+    order.sent = await sendViaBot(order);
+    ui.sending = false;
+
+    if (!order.sent) {
+      if (chatReady) openChat(text);
+      else {
+        notify("error");
+        toast(inTG ? "Yuborib bo'lmadi, qayta urinib ko'ring" : "Buyurtmani Telegram bot ichidan bering");
+        drawChrome();
+        return;
+      }
+    }
+
     orders = [order, ...orders].slice(0, 30);
     store.set("ifora_orders", orders);
     ui.lastOrder = order;
     notify("success");
-    openChat(text);
     cart = []; saveCart();
     stack = [];
     route = { name: "done" };

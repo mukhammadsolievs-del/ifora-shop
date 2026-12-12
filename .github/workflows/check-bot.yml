@@ -19,6 +19,3 @@ jobs:
       - name: Webhook
         run: |
           curl -sS "$API/getWebhookInfo" | jq '.result | {url, pending_update_count, last_error_message}'
-      - name: Kelgan xabarlar (matnsiz)
-        run: |
-          curl -sS "$API/getUpdates?timeout=0" | jq '{ok, updates: (.result | length), commands: ([.result[] | .message.text // empty | select(startswith("/"))] | unique)}'
