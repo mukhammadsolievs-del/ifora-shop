@@ -162,7 +162,7 @@
       </div>
 
       <div class="usp">
-        <div><b>✦</b>Tabiiy mum</div>
+        <div><b>✦</b>Rang va hid tanlovi</div>
         <div><b>❦</b>Qo'lda yasalgan</div>
         <div><b>♡</b>Sovg'aga tayyor</div>
       </div>
@@ -188,7 +188,7 @@
 
       <div class="about">
         <h3>IFORA haqida</h3>
-        <p>Shamlarimizni tabiiy mumdan qo'lda, kichik partiyalarda yasaymiz. Toshkent va Olmaliq bo'ylab yetkazamiz, boshqa viloyatlarga Uzpost orqali jo'natamiz.</p>
+        <p>Shamlarimizni qo'lda, kichik partiyalarda yasaymiz. Toshkent va Olmaliq bo'ylab yetkazamiz, boshqa viloyatlarga Uzpost orqali jo'natamiz.</p>
         <div class="links">
           <button class="pill" data-link="${esc(CONFIG.instagram)}">Instagram</button>
           <button class="pill" data-chat>Telegramda yozish</button>

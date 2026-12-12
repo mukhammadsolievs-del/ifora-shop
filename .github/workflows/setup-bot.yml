@@ -29,7 +29,7 @@ jobs:
           curl -sS "$API/setMyShortDescription" \
             --data-urlencode "short_description=Qo'lda yasalgan shamlar va sovg'a qutilari 🕯 Toshkent · Olmaliq · Uzpost"; echo
           curl -sS "$API/setMyDescription" \
-            --data-urlencode "description=IFORA — tabiiy mumdan qo'lda yasalgan shamlar va sovg'a qutilari.
+            --data-urlencode "description=IFORA — qo'lda yasalgan shamlar va sovg'a qutilari.
 
           🕯 Pastdagi «Do'kon» tugmasini bosing, yoqqan shamni tanlang va buyurtma bering.
           🚚 Toshkent va Olmaliq bo'ylab yetkazamiz, viloyatlarga Uzpost orqali." ; echo
