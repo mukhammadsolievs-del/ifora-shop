@@ -1,0 +1,48 @@
+# Telegram botni sozlaydi: rasm (logotip), nom, tavsif va "Do'kon" menyu tugmasi.
+# Ishga tushirish: GitHub → Actions → "Setup Telegram bot" → Run workflow
+# Bot tokeni repozitoriy Settings → Secrets → BOT_TOKEN da saqlanadi.
+name: Setup Telegram bot
+
+on:
+  workflow_dispatch:
+    inputs:
+      set_photo:
+        description: "Bot rasmini ham yangilash"
+        type: boolean
+        default: true
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    env:
+      API: https://api.telegram.org/bot${{ secrets.BOT_TOKEN }}
+      APP_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bot ma'lumoti
+        run: curl -sS "$API/getMe" | jq '.result | {username, first_name}'
+
+      - name: Nom va tavsif
+        run: |
+          curl -sS "$API/setMyName" --data-urlencode "name=IFORA Candles"; echo
+          curl -sS "$API/setMyShortDescription" \
+            --data-urlencode "short_description=Qo'lda yasalgan shamlar va sovg'a qutilari 🕯 Toshkent · Olmaliq · Uzpost"; echo
+          curl -sS "$API/setMyDescription" \
+            --data-urlencode "description=IFORA — tabiiy mumdan qo'lda yasalgan shamlar va sovg'a qutilari.
+
+          🕯 Pastdagi «Do'kon» tugmasini bosing, yoqqan shamni tanlang va buyurtma bering.
+          🚚 Toshkent va Olmaliq bo'ylab yetkazamiz, viloyatlarga Uzpost orqali." ; echo
+
+      - name: Menyu tugmasi (Do'kon)
+        run: |
+          MB=$(jq -cn --arg url "$APP_URL" '{type:"web_app", text:"Do'"'"'kon", web_app:{url:$url}}')
+          curl -sS "$API/setChatMenuButton" --data-urlencode "menu_button=$MB"; echo
+          echo "Mini app manzili: $APP_URL"
+
+      - name: Bot rasmi (logotip)
+        if: ${{ inputs.set_photo }}
+        run: |
+          curl -sS "$API/setMyProfilePhoto" \
+            -F 'photo={"type":"static","photo":"attach://logo"}' \
+            -F "logo=@brand/ifora-logo.jpg"; echo
