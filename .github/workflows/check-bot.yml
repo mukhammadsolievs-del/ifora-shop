@@ -1,0 +1,20 @@
+# Bot holatini tekshiradi (shaxsiy ma'lumot chiqarmaydi).
+name: Check Telegram bot
+
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      API: https://api.telegram.org/bot${{ secrets.BOT_TOKEN }}
+    steps:
+      - name: getMe
+        run: curl -sS "$API/getMe" | jq '.result | del(.id)'
+      - name: Menyu tugmasi
+        run: curl -sS "$API/getChatMenuButton" | jq .
+      - name: Webhook
+        run: curl -sS "$API/getWebhookInfo" | jq '.result | {url, pending_update_count, last_error_message}'
+      - name: Kelgan xabarlar soni (matnsiz)
+        run: curl -sS "$API/getUpdates?timeout=0" | jq '{ok, updates: (.result | length), kinds: [.result[] | keys[1]] | unique, texts: [.result[] | .message.text // empty | select(startswith("/"))] | unique}'
