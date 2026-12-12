@@ -11,10 +11,14 @@ jobs:
       API: https://api.telegram.org/bot${{ secrets.BOT_TOKEN }}
     steps:
       - name: getMe
-        run: curl -sS "$API/getMe" | jq '.result | del(.id)'
+        run: |
+          curl -sS "$API/getMe" | jq '.result | del(.id)'
       - name: Menyu tugmasi
-        run: curl -sS "$API/getChatMenuButton" | jq .
+        run: |
+          curl -sS "$API/getChatMenuButton" | jq .
       - name: Webhook
-        run: curl -sS "$API/getWebhookInfo" | jq '.result | {url, pending_update_count, last_error_message}'
-      - name: Kelgan xabarlar soni (matnsiz)
-        run: curl -sS "$API/getUpdates?timeout=0" | jq '{ok, updates: (.result | length), kinds: [.result[] | keys[1]] | unique, texts: [.result[] | .message.text // empty | select(startswith("/"))] | unique}'
+        run: |
+          curl -sS "$API/getWebhookInfo" | jq '.result | {url, pending_update_count, last_error_message}'
+      - name: Kelgan xabarlar (matnsiz)
+        run: |
+          curl -sS "$API/getUpdates?timeout=0" | jq '{ok, updates: (.result | length), commands: ([.result[] | .message.text // empty | select(startswith("/"))] | unique)}'
