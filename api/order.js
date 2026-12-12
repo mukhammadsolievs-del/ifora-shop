@@ -7,7 +7,12 @@ module.exports = async (req, res) => {
 
   const auth = checkInitData(initData);
   if (!auth) return res.status(401).json({ ok: false, error: "auth" });
-  if (!ADMIN()) return res.status(503).json({ ok: false, error: "no_admin" });
+  if (!ADMIN()) {
+    // Admin hali ulanmagan: kim buyurtma berganini logga yozamiz (egasi ulash uchun)
+    const fu = auth.user || {};
+    console.log(`IFORA_SENDER id=${fu.id} username=${fu.username || "-"} via=order`);
+    return res.status(503).json({ ok: false, error: "no_admin" });
+  }
   if (typeof text !== "string" || !text.trim() || text.length > 3500) return res.status(400).json({ ok: false, error: "bad" });
 
   const u = auth.user || {};

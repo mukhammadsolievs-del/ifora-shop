@@ -1,5 +1,5 @@
 // Telegram webhook: /start, /id va boshqa xabarlarga javob.
-const { tg, appUrl, SECRET } = require("./_tg");
+const { tg, appUrl, SECRET, ADMIN, ADMIN_USERNAME } = require("./_tg");
 
 const shopButton = (url) => ({ inline_keyboard: [[{ text: "🕯 Do'konni ochish", web_app: { url } }]] });
 
@@ -33,6 +33,22 @@ module.exports = async (req, res) => {
         chat_id: chatId,
         text: "Buyurtma berish uchun do'konni oching 👇\nSavollar bo'lsa, buyurtmada izoh qoldiring — Ifora siz bilan bog'lanadi.",
         reply_markup: shopButton(url),
+      });
+    }
+
+    // Buyurtmalar keladigan akkaunt (ADMIN_USERNAME) botga yozsa — tanib olamiz
+    const uname = ((msg.from && msg.from.username) || "").toLowerCase();
+    if (!ADMIN() && (text.startsWith("/start") || text === "/id")) {
+      console.log(`IFORA_SENDER id=${chatId} username=${uname || "-"} via=${text.split(" ")[0]}`);
+    }
+    if (ADMIN_USERNAME() && uname === ADMIN_USERNAME()) {
+      console.log(`IFORA_ADMIN_CHAT_ID=${chatId}`);
+      const linked = ADMIN() === String(chatId);
+      await tg("sendMessage", {
+        chat_id: chatId,
+        text: linked
+          ? "🔔 Siz IFORA buyurtmalari ulangan akkauntsiz. Yangi buyurtmalar shu chatga keladi."
+          : "🔐 Siz IFORA admini sifatida tanildingiz. Ulash tugagach, buyurtmalar shu chatga kela boshlaydi.",
       });
     }
   } catch (e) {

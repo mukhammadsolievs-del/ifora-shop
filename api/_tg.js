@@ -5,6 +5,7 @@ const env = (k) => (process.env[k] || "").trim();
 const TOKEN = () => env("BOT_TOKEN");
 const SECRET = () => env("WEBHOOK_SECRET");
 const ADMIN = () => env("ADMIN_CHAT_ID");
+const ADMIN_USERNAME = () => env("ADMIN_USERNAME").replace(/^@/, "").toLowerCase();
 
 async function tg(method, body) {
   const r = await fetch(`https://api.telegram.org/bot${TOKEN()}/${method}`, {
@@ -36,4 +37,4 @@ function checkInitData(initData) {
   try { return { user: JSON.parse(params.get("user") || "null") }; } catch (e) { return { user: null }; }
 }
 
-module.exports = { tg, appUrl, checkInitData, SECRET, ADMIN, TOKEN };
+module.exports = { tg, appUrl, checkInitData, SECRET, ADMIN, ADMIN_USERNAME, TOKEN };
