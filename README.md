@@ -34,7 +34,15 @@ mijoz faqat "Yuborish"ni bosadi. Server kerak emas.
 
 Buyurtma raqami (`IF-123456`) bilan tayyor xabar Ifora opaning Telegram chatida ochiladi.
 
-## 2. Internetga joylash (bepul)
+## Hozirgi holat (joylangan)
+
+- Mini app: https://mukhammadsolievs-del.github.io/ifora-shop/ (GitHub Pages)
+- Bot: https://t.me/Iforacandles_bot — menyuda "Do'kon" tugmasi, IFORA logotipi, tavsif.
+- O'zgartirish kiritgach `git add -A`, `git commit`, `git push` qiling, ~1 daqiqada saytda yangilanadi.
+- Bot nomi, tavsifi, logotipi va menyu tugmasi: GitHub → Actions → "Setup Telegram bot" → Run workflow
+  (sozlamalar `.github/workflows/setup-bot.yml` ichida, token `BOT_TOKEN` secret'da).
+
+## 2. Boshqa joyga joylash (ixtiyoriy)
 
 Telegram mini app faqat `https://` manzilda ishlaydi. Eng osoni:
 
