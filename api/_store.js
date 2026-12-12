@@ -28,7 +28,7 @@ async function fileBuffer(file_id) {
 }
 
 async function loadState() {
-  const empty = { prices: {}, images: {}, names: {} };
+  const empty = { prices: {}, images: {}, names: {}, items: {}, removed: [] };
   if (!ADMIN()) return empty;
   const r = await tg("getChat", { chat_id: ADMIN() });
   const pm = r.ok && r.result && r.result.pinned_message;
@@ -36,7 +36,7 @@ async function loadState() {
   if (pm.document && pm.document.file_name === FILE_NAME) {
     const { buf } = await fileBuffer(pm.document.file_id);
     const j = JSON.parse(buf.toString("utf8"));
-    return { prices: j.prices || {}, images: j.images || {}, names: j.names || {} };
+    return { prices: j.prices || {}, images: j.images || {}, names: j.names || {}, items: j.items || {}, removed: j.removed || [] };
   }
   const p = parseText(pm.text);
   return p ? { ...empty, prices: p } : empty;
@@ -50,7 +50,8 @@ async function tgForm(method, form) {
 function caption(state, note) {
   const when = new Date().toLocaleString("ru-RU", { timeZone: "Asia/Tashkent" });
   const fmt = (n) => n.toLocaleString("ru-RU").replace(/ /g, " ");
-  const lines = Object.entries(state.prices).map(([id, a]) => `• ${state.names[id] || id}: ${a.map(fmt).join(" / ")}`);
+  const removed = new Set(state.removed || []);
+  const lines = Object.entries(state.prices).filter(([id]) => !removed.has(id)).map(([id, a]) => `• ${state.names[id] || id}: ${a.map(fmt).join(" / ")}`);
   return [
     "📌 IFORA katalogi — bu xabarni o'chirmang va boshqa xabarni pin qilmang.",
     `${note} · ${when}`,
@@ -64,7 +65,10 @@ async function saveState(state, note) {
   form.append("chat_id", ADMIN());
   form.append("caption", caption(state, note));
   form.append("disable_notification", "true");
-  const json = JSON.stringify({ prices: state.prices, images: state.images, names: state.names, updated: new Date().toISOString() }, null, 1);
+  const json = JSON.stringify({
+    prices: state.prices, images: state.images, names: state.names,
+    items: state.items || {}, removed: state.removed || [], updated: new Date().toISOString(),
+  }, null, 1);
   form.append("document", new Blob([json], { type: "application/json" }), FILE_NAME);
   const sent = await tgForm("sendDocument", form);
   if (!sent.ok) throw new Error("sendDocument: " + sent.description);

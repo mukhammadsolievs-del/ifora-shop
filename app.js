@@ -7,6 +7,7 @@
   const view = $("#view");
   const fmt = (n) => n.toLocaleString("ru-RU").replace(/ /g, " ") + " " + CONFIG.currency;
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const BASE = JSON.parse(JSON.stringify(PRODUCTS)); // products.js dagi asl ro'yxat
   const byId = Object.fromEntries(PRODUCTS.map((p) => [p.id, p]));
   const ORIG_IMG = Object.fromEntries(PRODUCTS.map((p) => [p.id, p.image]));
   const catName = (id) => (CATEGORIES.find((c) => c.id === id) || {}).name || "";
@@ -36,7 +37,8 @@
   if (v61) document.body.classList.add("tg");
 
   // =================== state ===================
-  let cart = store.get("ifora_cart", []).filter((l) => byId[l.id]); // {key,id,opts,qty}
+  let cart = store.get("ifora_cart", []); // {key,id,opts,qty} — katalog yuklangach tekshiriladi
+  const syncCart = () => { cart = cart.filter((l) => byId[l.id]); };
   let orders = store.get("ifora_orders", []);
   const form = Object.assign({ name: "", phone: "", addr: "", comment: "", delivery: CONFIG.delivery[0].id }, store.get("ifora_form", {}));
   if (inTG && !form.name && tg.initDataUnsafe.user) {
@@ -303,10 +305,11 @@
     return vo ? vo.values.map((v, i) => [v, vo.prices[i] || p.price, i]) : [[p.unit ? "1 " + p.unit : "Narxi", p.price, 0]];
   };
   screens.prices = () => `<div class="page-h">${backBtn()}<h2>Mahsulotlar</h2></div>
-    <p class="hint">📷 Rasmni almashtirish uchun rasmga bosing — darhol saqlanadi.<br>💰 Narxni yozib, pastdagi «Saqlash»ni bosing. Mijozlar ~1 daqiqada yangilanishni ko'radi.</p>
+    <button class="add-new" data-edit="new">➕ Yangi mahsulot qo'shish</button>
+    <p class="hint">📷 Rasmga bosing — rasm almashadi. ✏️ — nom, tavsif, turkum, o'chirish.<br>💰 Narxni yozib, pastdagi «Saqlash»ni bosing. Mijozlar ~1 daqiqada yangilanishni ko'radi.</p>
     ${PRODUCTS.map((p) => `<div class="pe" id="pe-${p.id}">
       <button class="pe-ph" data-photo="${p.id}" aria-label="Rasmni almashtirish"><img src="${esc(p.image)}" alt=""><span>📷</span></button>
-      <div class="info"><h3>${esc(p.name)}</h3>
+      <div class="info"><div class="pe-h"><h3>${esc(p.name)}</h3><button class="pe-edit" data-edit="${p.id}" aria-label="Tahrirlash">✏️</button></div>
       ${p.image !== ORIG_IMG[p.id] ? `<button class="mini-link" data-photoreset="${p.id}">↺ Asl rasmga qaytarish</button>` : ""}
       ${priceRows(p).map(([label, val, i]) => `<label class="pr-row"><span>${esc(label)}</span>
         <input inputmode="numeric" autocomplete="off" data-ppid="${p.id}" data-pi="${i}" value="${val}"><em>so'm</em></label>`).join("")}
@@ -342,6 +345,98 @@
     }
   }
 
+  // Mahsulot qo'shish / tahrirlash formasi (faqat admin)
+  function openEditor(id) {
+    const p = id === "new" ? null : byId[id];
+    const plainOpt = p && p.options.find((o) => !o.prices);
+    ui.draft = {
+      id: p ? p.id : null,
+      name: p ? p.name : "", subtitle: p ? p.subtitle || "" : "", description: p ? p.description || "" : "",
+      category: p ? p.category : (CATEGORIES.find((c) => c.id !== "all") || {}).id,
+      price: p ? String(p.price) : "", hit: p ? !!p.hit : false,
+      optName: plainOpt ? plainOpt.name : "Rang", optValues: plainOpt ? plainOpt.values.join(", ") : "",
+      pricedVariants: !!(p && p.options.some((o) => o.prices)),
+      preview: p ? p.image : "", photoData: null,
+    };
+    go("pedit");
+  }
+  screens.pedit = () => {
+    const d = ui.draft, isNew = !d.id;
+    return `<div class="page-h">${backBtn()}<h2>${isNew ? "Yangi mahsulot" : "Tahrirlash"}</h2></div>
+    <form class="pform" onsubmit="return false">
+      <button type="button" class="pf-photo ${d.preview ? "" : "empty"}" data-dphoto>
+        ${d.preview ? `<img src="${esc(d.preview)}" alt="">` : ""}<span>📷 ${d.preview ? "Rasmni almashtirish" : "Rasm tanlang"}</span></button>
+      <div class="f" id="pf-name"><label>Nomi</label><input data-df="name" value="${esc(d.name)}" placeholder="Masalan, Lavanda sham" maxlength="80"><div class="msg">Nomini yozing</div></div>
+      <div class="f"><label>Qisqa tavsif</label><input data-df="subtitle" value="${esc(d.subtitle)}" placeholder="Masalan, 1 dona, qutida" maxlength="80"></div>
+      <div class="f"><label>Turkum</label><div class="chips wrap">${CATEGORIES.filter((c) => c.id !== "all").map((c) =>
+        `<button type="button" class="chip ${c.id === d.category ? "on" : ""}" data-dcat="${c.id}">${esc(c.name)}</button>`).join("")}</div></div>
+      ${isNew ? `<div class="f" id="pf-price"><label>Narxi (so'm)</label><input data-df="price" inputmode="numeric" value="${esc(d.price)}" placeholder="Masalan, 60000"><div class="msg">Narxni yozing</div></div>`
+        : `<p class="hint" style="margin:14px 0 0">💰 Narx — oldingi ekrandagi ro'yxatda o'zgartiriladi.</p>`}
+      <div class="f"><label>To'liq tavsif</label><textarea data-df="description" rows="4" maxlength="1000" placeholder="Nimadan yasalgan, o'lchami, qadoqi...">${esc(d.description)}</textarea></div>
+      ${d.pricedVariants ? `<p class="hint" style="margin:14px 0 0">Bu mahsulot variantlari narxlari bilan — ro'yxatda tahrirlanadi.</p>` : `
+      <div class="f"><label>Variantlar (ixtiyoriy)</label>
+        <div class="pf-opt"><input data-df="optName" value="${esc(d.optName)}" placeholder="Rang" maxlength="30">
+        <input data-df="optValues" value="${esc(d.optValues)}" placeholder="Oq, Pushti, Qizil" maxlength="300"></div>
+        <small class="note">Vergul bilan ajrating. Bo'sh qoldirsangiz — variantsiz.</small></div>`}
+      <button type="button" class="pf-toggle ${d.hit ? "on" : ""}" data-dhit><span class="sw"></span>«Xitlar» bo'limida ko'rsatish</button>
+      ${isNew ? "" : `<button type="button" class="pf-del" data-ddel>🗑 Mahsulotni o'chirish</button>`}
+    </form>`;
+  };
+
+  async function adminPost(body) {
+    const r = await fetch(API + "prices", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify(Object.assign({ initData: tg.initData }, body)),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.error || String(r.status));
+    return j;
+  }
+
+  async function saveDraft() {
+    const d = ui.draft, isNew = !d.id;
+    const price = parseInt(String(d.price).replace(/\D/g, ""), 10);
+    const errs = [];
+    if (d.name.trim().length < 2) errs.push("name");
+    if (isNew && !(price > 0)) errs.push("price");
+    document.querySelectorAll(".pform .f").forEach((f) => f.classList.remove("err"));
+    errs.forEach((k) => { const f = $("#pf-" + k); if (f) f.classList.add("err"); });
+    if (isNew && !d.photoData) { notify("error"); return toast("Rasm tanlang"); }
+    if (errs.length) { notify("error"); return toast("Maydonlarni to'ldiring"); }
+
+    const fields = { name: d.name, subtitle: d.subtitle, description: d.description, category: d.category, hit: d.hit, price };
+    if (!d.pricedVariants) {
+      fields.optName = d.optName;
+      fields.optValues = d.optValues.split(",").map((s) => s.trim()).filter(Boolean);
+    }
+    const btn = document.querySelector("[data-dsave]");
+    if (btn) { btn.disabled = true; btn.textContent = "Saqlanmoqda..."; }
+    try {
+      const j = await adminPost({ action: "product", id: d.id, fields, data: d.photoData || undefined });
+      applyCatalog(j);
+      notify("success"); toast(isNew ? "Mahsulot qo'shildi ✓" : "Saqlandi ✓");
+      back();
+    } catch (e) {
+      notify("error"); toast(e.message === "size" ? "Rasm juda katta" : "Saqlab bo'lmadi, qayta urinib ko'ring");
+      drawChrome();
+    }
+  }
+
+  async function removeProduct() {
+    const d = ui.draft;
+    const ask = (msg) => new Promise((res) => {
+      if (inTG && tg.isVersionAtLeast && tg.isVersionAtLeast("6.2")) tg.showConfirm(msg, res);
+      else res(window.confirm(msg));
+    });
+    if (!(await ask(`«${d.name}» do'kondan o'chirilsinmi?`))) return;
+    try {
+      const j = await adminPost({ action: "remove", id: d.id });
+      applyCatalog(j); syncCart(); saveCart();
+      notify("success"); toast("O'chirildi");
+      back();
+    } catch (e) { notify("error"); toast("O'chirib bo'lmadi"); }
+  }
+
   screens.orders = () => {
     if (!orders.length) return `<div class="page-h"><h2>Buyurtmalar</h2></div>
       <div class="empty"><div class="ico">❦</div><div class="big">Hali buyurtma yo'q</div>Bergan buyurtmalaringiz shu yerda saqlanadi.<button class="main-btn center" data-tab="home">Do'konga o'tish</button></div>`;
@@ -363,7 +458,9 @@
     if (route.name === "cart" && cart.length) {
       barHTML = `<button class="main-btn" data-go="checkout"><span>Rasmiylashtirish</span><span>${fmt(subtotal())}</span></button>`;
     } else if (route.name === "prices") {
-      barHTML = `<button class="main-btn center" data-saveprices>Saqlash</button>`;
+      barHTML = `<button class="main-btn center" data-saveprices>Narxlarni saqlash</button>`;
+    } else if (route.name === "pedit") {
+      barHTML = `<button class="main-btn center" data-dsave>${ui.draft && ui.draft.id ? "Saqlash" : "Qo'shish"}</button>`;
     } else if (route.name === "checkout") {
       barHTML = `<button class="main-btn" data-submit><span>Buyurtma berish</span><span>${fmt(subtotal() + deliveryObj().price)}</span></button>`;
     } else if (route.name === "product") {
@@ -570,6 +667,12 @@
     if ("saveprices" in ds) { haptic("medium"); return savePrices(); }
     if (ds.photo) { ui.photoFor = ds.photo; photoInput.value = ""; photoInput.click(); return; }
     if (ds.photoreset) { haptic(); return sendImage(ds.photoreset, null); }
+    if (ds.edit) { haptic(); route.scroll = window.scrollY; return openEditor(ds.edit); }
+    if ("dphoto" in ds) { ui.photoFor = "__draft"; photoInput.value = ""; photoInput.click(); return; }
+    if (ds.dcat) { ui.draft.category = ds.dcat; haptic(); return refresh(); }
+    if ("dhit" in ds) { ui.draft.hit = !ui.draft.hit; haptic(); return refresh(); }
+    if ("dsave" in ds) { haptic("medium"); return saveDraft(); }
+    if ("ddel" in ds) { haptic(); return removeProduct(); }
 
     // orders
     if (ds.resend) { const o = orders.find((x) => x.no === ds.resend); if (o) openChat(o.text); return; }
@@ -586,6 +689,11 @@
   });
 
   document.addEventListener("input", (e) => {
+    if (e.target.dataset && e.target.dataset.df && ui.draft) {
+      ui.draft[e.target.dataset.df] = e.target.value;
+      const f = e.target.closest(".f"); if (f) f.classList.remove("err");
+      return;
+    }
     const id = e.target.id;
     if (["name", "phone", "addr", "comment"].includes(id)) {
       form[id] = e.target.value;
@@ -602,12 +710,36 @@
   }
 
   // =================== jonli narxlar, rasmlar + admin ===================
+  // Server katalogi (narx, rasm, yangi/tahrirlangan/o'chirilgan) + products.js → PRODUCTS
+  const imgUrl = (fid) => API + "img?f=" + encodeURIComponent(fid);
   function applyCatalog(j) {
-    applyPrices(j && j.prices);
-    const imgs = (j && j.images) || {};
-    PRODUCTS.forEach((p) => {
-      p.image = imgs[p.id] ? API + "img?f=" + encodeURIComponent(imgs[p.id]) : ORIG_IMG[p.id];
-    });
+    if (!j) return;
+    const items = j.items || {}, imgs = j.images || {}, removed = new Set(j.removed || []);
+    const baseIds = new Set(BASE.map((p) => p.id));
+    const WEEK2 = 14 * 24 * 3600 * 1000;
+    const fresh = Object.entries(items)
+      .filter(([id]) => !baseIds.has(id))
+      .sort((a, b) => (b[1].created || 0) - (a[1].created || 0))
+      .map(([id, it]) => ({ id, name: "", subtitle: "", description: "", category: "", price: 0, image: "", options: [],
+        tag: Date.now() - (it.created || 0) < WEEK2 ? "Yangi" : "" }));
+    const list = fresh.concat(BASE.map((b) => JSON.parse(JSON.stringify(b))));
+
+    for (const p of list) {
+      const it = items[p.id];
+      if (it) {
+        ["name", "subtitle", "description", "category"].forEach((k) => { if (it[k]) p[k] = it[k]; });
+        if ("hit" in it) p.hit = !!it.hit;
+        if (Array.isArray(it.optValues) && !p.options.some((o) => o.prices)) {
+          p.options = it.optValues.length ? [{ name: it.optName || "Variant", values: it.optValues }] : [];
+        }
+      }
+      p.image = imgs[p.id] ? imgUrl(imgs[p.id]) : ORIG_IMG[p.id] || "";
+    }
+    PRODUCTS.length = 0;
+    list.filter((p) => !removed.has(p.id) && p.name && p.image).forEach((p) => PRODUCTS.push(p));
+    Object.keys(byId).forEach((k) => delete byId[k]);
+    PRODUCTS.forEach((p) => { byId[p.id] = p; });
+    applyPrices(j.prices);
   }
 
   // Rasmni telefonda kichraytirish (1280px, JPEG) — tez yuklanishi uchun
@@ -639,9 +771,8 @@
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.ok) throw new Error(j.error || r.status);
-      // faqat rasmlarni yangilaymiz — yozilgan (saqlanmagan) narxlar yo'qolmasin
-      const imgs = j.images || {};
-      PRODUCTS.forEach((p) => { p.image = imgs[p.id] ? API + "img?f=" + encodeURIComponent(imgs[p.id]) : ORIG_IMG[p.id]; });
+      // katalogni yangilaymiz, lekin ro'yxatni qayta chizmaymiz — yozilgan (saqlanmagan) narxlar yo'qolmasin
+      applyCatalog(j);
       notify("success"); toast(data === null ? "Asl rasm qaytarildi" : "Rasm yangilandi ✓");
       if (row) {
         row.querySelector(".pe-ph img").src = byId[id].image;
@@ -660,6 +791,15 @@
   photoInput.addEventListener("change", async () => {
     const file = photoInput.files && photoInput.files[0], id = ui.photoFor;
     if (!file || !id) return;
+    if (id === "__draft") {
+      try {
+        const b64 = await resizeImage(file);
+        ui.draft.photoData = b64;
+        ui.draft.preview = "data:image/jpeg;base64," + b64;
+        refresh();
+      } catch (e) { notify("error"); toast("Bu rasmni ochib bo'lmadi"); }
+      return;
+    }
     try { await sendImage(id, await resizeImage(file)); }
     catch (e) { notify("error"); toast("Bu rasmni ochib bo'lmadi"); }
   });
@@ -677,10 +817,16 @@
   }
 
   let drawn = false;
-  const firstDraw = () => { if (!drawn) { drawn = true; draw(); } };
+  const firstDraw = () => { if (!drawn) { drawn = true; syncCart(); draw(); } };
   fetch(API + "prices")
     .then((r) => r.json())
-    .then((j) => { applyCatalog(j); if (drawn) refresh(); })
+    .then((j) => {
+      applyCatalog(j);
+      if (drawn) {
+        syncCart();
+        if (route.name === "product" && !byId[route.id]) tab("home"); else refresh();
+      }
+    })
     .catch(() => {})
     .finally(firstDraw);
   setTimeout(firstDraw, 1500); // tarmoq sekin bo'lsa ham kutib qolmaslik uchun
