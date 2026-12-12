@@ -43,14 +43,16 @@ Buyurtma raqami (`IF-123456`) bilan tayyor xabar Ifora opaning Telegram chatida 
   (Ifora opa botga `/id` yozsa, bot uning chat ID raqamini aytadi).
 - O'zgartirish kiritgach: `npx vercel deploy --prod` (sayt) va `git push` (GitHub nusxasi).
 
-## Narxlarni o'zgartirish (dasturchisiz)
+## Narx va rasmlarni o'zgartirish (dasturchisiz)
 
-1. Ifora opa (admin akkaunt) botda **Do'kon**ni ochadi — tepada **✏️ Narxlar** tugmasi chiqadi (mijozlarga ko'rinmaydi).
-2. Kerakli narxni yozadi va **Saqlash**ni bosadi. Mijozlar ~1 daqiqada yangi narxni ko'radi.
-3. Narxlar bot chatidagi 📌 pin qilingan "IFORA narxlari" xabarida saqlanadi — **uni o'chirmang va boshqa xabarni pin qilmang**.
-   Har saqlashda yangi xabar keladi — bu narxlar tarixi ham bo'ladi.
+1. Ifora opa (admin akkaunt) botda **Do'kon**ni ochadi — tepada **✏️ Tahrirlash** tugmasi chiqadi (mijozlarga ko'rinmaydi).
+2. **Rasm:** mahsulot rasmiga bosadi → telefondan rasm tanlaydi → darhol saqlanadi. "↺ Asl rasmga qaytarish" ham bor.
+3. **Narx:** yangi narxni yozadi va **Saqlash**ni bosadi. Mijozlar ~1 daqiqada yangilanishni ko'radi.
+4. Hammasi bot chatidagi 📌 pin qilingan **ifora-catalog.json** hujjatida saqlanadi (rasmlar — Telegram serverlarida).
+   **Uni o'chirmang va boshqa xabarni pin qilmang.** Har o'zgarishda yangi hujjat keladi — bu tarix ham bo'ladi.
 
-`products.js` dagi `price` — faqat boshlang'ich (zaxira) narx. Yangi mahsulot, rasm yoki nom qo'shish hali kod orqali.
+`products.js` dagi `price` va `image` — faqat boshlang'ich (zaxira) qiymatlar. Bannerlar va turkum rasmlari,
+yangi mahsulot yoki nom qo'shish hali kod orqali.
 - Bot nomi, tavsifi, logotipi va menyu tugmasi: GitHub → Actions → "Setup Telegram bot" → Run workflow
   (sozlamalar `.github/workflows/setup-bot.yml` ichida, token `BOT_TOKEN` secret'da).
 

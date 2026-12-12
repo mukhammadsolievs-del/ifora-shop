@@ -1,66 +1,66 @@
-// Narxlar: Ifora opaning bot chatidagi PIN qilingan xabarda saqlanadi.
-// GET  /api/prices                         → { prices: { id: [narx, ...] } }
-// POST /api/prices { initData, action:"check" } → { admin: true/false }
-// POST /api/prices { initData, action:"save", prices, names } → yangi narxlar xabarini yuborib, pin qiladi
-const { tg, checkInitData, ADMIN } = require("./_tg");
+// Katalog: narxlar va rasmlar (Ifora opaning bot chatidagi PIN hujjatda saqlanadi).
+// GET  /api/prices                                   → { prices, images }
+// POST { initData, action:"check" }                  → { admin }
+// POST { initData, action:"save", prices, names }    → narxlarni saqlaydi
+// POST { initData, action:"image", id, name, data }  → mahsulot rasmini almashtiradi (data: base64 JPEG; null — asl rasmga qaytarish)
+const { checkInitData, ADMIN } = require("./_tg");
+const { loadState, saveState, uploadPhoto } = require("./_store");
 
-const HEAD = "📌 IFORA narxlari";
-
-function parse(text) {
-  if (!text || !text.startsWith(HEAD)) return null;
-  const prices = {};
-  for (const raw of text.split("\n")) {
-    const line = raw.split("#")[0].trim();
-    const m = line.match(/^([a-z0-9-]{1,40}):\s*([\d\s/]+)$/i);
-    if (!m) continue;
-    const arr = m[2].split("/").map((s) => parseInt(s.replace(/\s/g, ""), 10)).filter((n) => n > 0);
-    if (arr.length) prices[m[1]] = arr;
-  }
-  return prices;
-}
-
-async function load() {
-  if (!ADMIN()) return {};
-  const r = await tg("getChat", { chat_id: ADMIN() });
-  const pm = r.ok && r.result && r.result.pinned_message;
-  return (pm && parse(pm.text)) || {};
-}
+const ID_RE = /^[a-z0-9-]{1,40}$/i;
+const clip = (s) => String(s || "").replace(/[\n\r]/g, " ").slice(0, 60);
 
 module.exports = async (req, res) => {
   if (req.method === "GET") {
-    const prices = await load().catch(() => ({}));
+    const st = await loadState().catch((e) => { console.error(e); return { prices: {}, images: {} }; });
     res.setHeader("Cache-Control", "s-maxage=10, stale-while-revalidate=50");
-    return res.status(200).json({ ok: true, prices });
+    return res.status(200).json({ ok: true, prices: st.prices, images: st.images });
   }
   if (req.method !== "POST") return res.status(405).json({ ok: false });
 
-  const { initData, action, prices, names } = req.body || {};
+  const { initData, action } = req.body || {};
   const auth = checkInitData(initData);
   const isAdmin = !!(auth && auth.user && ADMIN() && String(auth.user.id) === ADMIN());
   if (action === "check") return res.status(200).json({ ok: true, admin: isAdmin });
   if (!isAdmin) return res.status(403).json({ ok: false, error: "not_admin" });
 
-  const clean = {};
-  for (const [id, arr] of Object.entries(prices || {})) {
-    if (!/^[a-z0-9-]{1,40}$/i.test(id) || !Array.isArray(arr)) continue;
-    const nums = arr.map((n) => Math.round(+n)).filter((n) => n > 0 && n < 1e9).slice(0, 10);
-    if (nums.length) clean[id] = nums;
+  try {
+    const st = await loadState();
+
+    if (action === "save") {
+      const { prices, names } = req.body;
+      let n = 0;
+      for (const [id, arr] of Object.entries(prices || {})) {
+        if (!ID_RE.test(id) || !Array.isArray(arr)) continue;
+        const nums = arr.map((x) => Math.round(+x)).filter((x) => x > 0 && x < 1e9).slice(0, 10);
+        if (!nums.length) continue;
+        st.prices[id] = nums; n++;
+        if (names && names[id]) st.names[id] = clip(names[id]);
+      }
+      if (!n) return res.status(400).json({ ok: false, error: "empty" });
+      await saveState(st, "💰 Narxlar yangilandi");
+      return res.status(200).json({ ok: true, prices: st.prices, images: st.images });
+    }
+
+    if (action === "image") {
+      const { id, name, data } = req.body;
+      if (!ID_RE.test(id || "")) return res.status(400).json({ ok: false, error: "id" });
+      if (name) st.names[id] = clip(name);
+      if (data === null) {
+        delete st.images[id];
+        await saveState(st, `↺ ${st.names[id] || id}: asl rasm qaytarildi`);
+      } else {
+        if (typeof data !== "string" || data.length > 4_000_000) return res.status(413).json({ ok: false, error: "size" });
+        const buf = Buffer.from(data, "base64");
+        if (buf.length < 1000 || buf[0] !== 0xff || buf[1] !== 0xd8) return res.status(400).json({ ok: false, error: "jpeg" });
+        st.images[id] = await uploadPhoto(buf, `📷 ${st.names[id] || id} — yangi rasm`);
+        await saveState(st, `📷 ${st.names[id] || id}: rasm yangilandi`);
+      }
+      return res.status(200).json({ ok: true, prices: st.prices, images: st.images });
+    }
+
+    return res.status(400).json({ ok: false, error: "action" });
+  } catch (e) {
+    console.error(e);
+    return res.status(502).json({ ok: false, error: "telegram" });
   }
-  if (!Object.keys(clean).length) return res.status(400).json({ ok: false, error: "empty" });
-
-  const label = (id) => String((names && names[id]) || "").replace(/[#\n]/g, " ").slice(0, 60);
-  const when = new Date().toLocaleString("ru-RU", { timeZone: "Asia/Tashkent" });
-  const text = [
-    HEAD,
-    "Bu xabarni o'chirmang va boshqa xabarni pin qilmang — do'kon narxlari shu yerdan olinadi.",
-    `Yangilandi: ${when}`,
-    "",
-    ...Object.entries(clean).map(([id, a]) => `${id}: ${a.join(" / ")}${label(id) ? "  # " + label(id) : ""}`),
-  ].join("\n");
-
-  const sent = await tg("sendMessage", { chat_id: ADMIN(), text, disable_notification: true });
-  if (!sent.ok) return res.status(502).json({ ok: false, error: "send" });
-  const pin = await tg("pinChatMessage", { chat_id: ADMIN(), message_id: sent.result.message_id, disable_notification: true });
-  if (!pin.ok) return res.status(502).json({ ok: false, error: "pin" });
-  res.status(200).json({ ok: true, prices: clean });
 };

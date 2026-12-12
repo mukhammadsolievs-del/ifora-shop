@@ -8,6 +8,7 @@
   const fmt = (n) => n.toLocaleString("ru-RU").replace(/ /g, " ") + " " + CONFIG.currency;
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const byId = Object.fromEntries(PRODUCTS.map((p) => [p.id, p]));
+  const ORIG_IMG = Object.fromEntries(PRODUCTS.map((p) => [p.id, p.image]));
   const catName = (id) => (CATEGORIES.find((c) => c.id === id) || {}).name || "";
   const haptic = (t = "light") => { if (v61) try { tg.HapticFeedback.impactOccurred(t); } catch (e) {} };
   const notify = (t) => { if (v61) try { tg.HapticFeedback.notificationOccurred(t); } catch (e) {} };
@@ -147,7 +148,7 @@
     <header class="hdr">
       <div class="hdr-row">
         <div class="logo">IFORA<small>HANDMADE CANDLES</small></div>
-        ${ui.admin ? `<button class="pill" data-go="prices">✏️ Narxlar</button>` : ""}
+        ${ui.admin ? `<button class="pill" data-go="prices">✏️ Tahrirlash</button>` : ""}
       </div>
       <div class="search">${ICON.search}<input id="q" type="search" placeholder="Sham, sovg'a, rang..." value="${esc(ui.q)}" autocomplete="off"><button class="clr" id="qClr" ${ui.q ? "" : "hidden"} aria-label="Tozalash">✕</button></div>
     </header>
@@ -301,10 +302,12 @@
     const vo = p.options.find((o) => o.prices);
     return vo ? vo.values.map((v, i) => [v, vo.prices[i] || p.price, i]) : [[p.unit ? "1 " + p.unit : "Narxi", p.price, 0]];
   };
-  screens.prices = () => `<div class="page-h">${backBtn()}<h2>Narxlar</h2></div>
-    <p class="hint">Yangi narxni yozing va «Saqlash»ni bosing. Mijozlar ~1 daqiqada yangi narxni ko'radi.</p>
-    ${PRODUCTS.map((p) => `<div class="pe"><img src="${esc(p.image)}" alt="">
+  screens.prices = () => `<div class="page-h">${backBtn()}<h2>Mahsulotlar</h2></div>
+    <p class="hint">📷 Rasmni almashtirish uchun rasmga bosing — darhol saqlanadi.<br>💰 Narxni yozib, pastdagi «Saqlash»ni bosing. Mijozlar ~1 daqiqada yangilanishni ko'radi.</p>
+    ${PRODUCTS.map((p) => `<div class="pe" id="pe-${p.id}">
+      <button class="pe-ph" data-photo="${p.id}" aria-label="Rasmni almashtirish"><img src="${esc(p.image)}" alt=""><span>📷</span></button>
       <div class="info"><h3>${esc(p.name)}</h3>
+      ${p.image !== ORIG_IMG[p.id] ? `<button class="mini-link" data-photoreset="${p.id}">↺ Asl rasmga qaytarish</button>` : ""}
       ${priceRows(p).map(([label, val, i]) => `<label class="pr-row"><span>${esc(label)}</span>
         <input inputmode="numeric" autocomplete="off" data-ppid="${p.id}" data-pi="${i}" value="${val}"><em>so'm</em></label>`).join("")}
       </div></div>`).join("")}
@@ -330,7 +333,7 @@
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.ok) throw new Error(j.error || r.status);
-      applyPrices(j.prices);
+      applyCatalog(j);
       notify("success"); toast("Narxlar saqlandi ✓");
       back();
     } catch (e) {
@@ -565,6 +568,8 @@
     if (ds.dl) { form.delivery = ds.dl; store.set("ifora_form", form); haptic(); return refresh(); }
     if ("submit" in ds) { haptic("medium"); return submit(); }
     if ("saveprices" in ds) { haptic("medium"); return savePrices(); }
+    if (ds.photo) { ui.photoFor = ds.photo; photoInput.value = ""; photoInput.click(); return; }
+    if (ds.photoreset) { haptic(); return sendImage(ds.photoreset, null); }
 
     // orders
     if (ds.resend) { const o = orders.find((x) => x.no === ds.resend); if (o) openChat(o.text); return; }
@@ -596,7 +601,69 @@
     clearTimeout(tt); tt = setTimeout(() => t.classList.remove("on"), 1500);
   }
 
-  // =================== jonli narxlar + admin ===================
+  // =================== jonli narxlar, rasmlar + admin ===================
+  function applyCatalog(j) {
+    applyPrices(j && j.prices);
+    const imgs = (j && j.images) || {};
+    PRODUCTS.forEach((p) => {
+      p.image = imgs[p.id] ? API + "img?f=" + encodeURIComponent(imgs[p.id]) : ORIG_IMG[p.id];
+    });
+  }
+
+  // Rasmni telefonda kichraytirish (1280px, JPEG) — tez yuklanishi uchun
+  function resizeImage(file, max = 1280, q = 0.85) {
+    return new Promise((resolve, reject) => {
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = () => {
+        const s = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        resolve(c.toDataURL("image/jpeg", q).split(",")[1]);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("image")); };
+      img.src = url;
+    });
+  }
+
+  async function sendImage(id, data) {
+    const row = document.getElementById("pe-" + id);
+    if (row) row.classList.add("busy");
+    try {
+      const r = await fetch(API + "prices", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ initData: tg.initData, action: "image", id, name: byId[id].name, data }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.error || r.status);
+      // faqat rasmlarni yangilaymiz — yozilgan (saqlanmagan) narxlar yo'qolmasin
+      const imgs = j.images || {};
+      PRODUCTS.forEach((p) => { p.image = imgs[p.id] ? API + "img?f=" + encodeURIComponent(imgs[p.id]) : ORIG_IMG[p.id]; });
+      notify("success"); toast(data === null ? "Asl rasm qaytarildi" : "Rasm yangilandi ✓");
+      if (row) {
+        row.querySelector(".pe-ph img").src = byId[id].image;
+        const info = row.querySelector(".info"), old = info.querySelector("[data-photoreset]");
+        if (old) old.remove();
+        if (byId[id].image !== ORIG_IMG[id]) info.querySelector("h3").insertAdjacentHTML("afterend", `<button class="mini-link" data-photoreset="${id}">↺ Asl rasmga qaytarish</button>`);
+      }
+    } catch (e) {
+      notify("error"); toast(e.message === "size" ? "Rasm juda katta" : "Rasmni yuklab bo'lmadi");
+    } finally {
+      if (row) row.classList.remove("busy");
+    }
+  }
+
+  const photoInput = $("#photoInput");
+  photoInput.addEventListener("change", async () => {
+    const file = photoInput.files && photoInput.files[0], id = ui.photoFor;
+    if (!file || !id) return;
+    try { await sendImage(id, await resizeImage(file)); }
+    catch (e) { notify("error"); toast("Bu rasmni ochib bo'lmadi"); }
+  });
+
   function applyPrices(map) {
     for (const [id, arr] of Object.entries(map || {})) {
       const p = byId[id];
@@ -613,7 +680,7 @@
   const firstDraw = () => { if (!drawn) { drawn = true; draw(); } };
   fetch(API + "prices")
     .then((r) => r.json())
-    .then((j) => { applyPrices(j.prices); if (drawn) refresh(); })
+    .then((j) => { applyCatalog(j); if (drawn) refresh(); })
     .catch(() => {})
     .finally(firstDraw);
   setTimeout(firstDraw, 1500); // tarmoq sekin bo'lsa ham kutib qolmaslik uchun

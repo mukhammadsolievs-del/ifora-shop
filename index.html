@@ -225,7 +225,13 @@
 
   .hint{margin:2px 16px 6px;color:var(--muted);font-size:13px}
   .pe{display:flex;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line)}
-  .pe img{width:58px;height:70px;border-radius:10px;object-fit:cover;flex:none;background:var(--card)}
+  .pe-ph{position:relative;width:72px;height:88px;flex:none;border-radius:12px;overflow:hidden;background:var(--card)}
+  .pe-ph img{width:100%;height:100%;object-fit:cover}
+  .pe-ph span{position:absolute;right:4px;bottom:4px;width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.92);display:grid;place-items:center;font-size:13px}
+  .pe.busy{opacity:.5;pointer-events:none}
+  .pe.busy .pe-ph::after{content:"";position:absolute;inset:0;margin:auto;width:26px;height:26px;border-radius:50%;border:3px solid #fff;border-top-color:var(--accent);animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .mini-link{font-size:12px;color:var(--accent);font-weight:500;margin:-2px 0 4px}
   .pe .info{flex:1;min-width:0}
   .pe h3{font-size:14px;font-weight:500;margin-bottom:6px}
   .pr-row{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;color:var(--muted)}
@@ -251,6 +257,7 @@
   <span class="lbl">Savat</span>
   <span class="badge" id="fabBadge" hidden></span>
 </button>
+<input type="file" id="photoInput" accept="image/*" hidden>
 <div class="toast" id="toast"></div>
 
 <script src="products.js"></script>
