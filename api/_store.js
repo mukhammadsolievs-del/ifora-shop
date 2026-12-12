@@ -28,7 +28,7 @@ async function fileBuffer(file_id) {
 }
 
 async function loadState() {
-  const empty = { prices: {}, images: {}, names: {}, items: {}, removed: [], banners: null, sales: {}, settings: {}, users: {} };
+  const empty = { prices: {}, images: {}, names: {}, items: {}, removed: [], banners: null, sales: {}, settings: {}, users: {}, orders: [] };
   if (!ADMIN()) return empty;
   const r = await tg("getChat", { chat_id: ADMIN() });
   const pm = r.ok && r.result && r.result.pinned_message;
@@ -39,7 +39,7 @@ async function loadState() {
     return {
       prices: j.prices || {}, images: j.images || {}, names: j.names || {}, items: j.items || {}, removed: j.removed || [],
       banners: Array.isArray(j.banners) ? j.banners : null, sales: j.sales || {}, settings: j.settings || {},
-      users: j.users || {},
+      users: j.users || {}, orders: Array.isArray(j.orders) ? j.orders : [],
       _pin: pm.message_id,
     };
   }
@@ -72,7 +72,7 @@ function stateFile(state) {
     prices: state.prices, images: state.images, names: state.names,
     items: state.items || {}, removed: state.removed || [],
     banners: state.banners || null, sales: state.sales || {}, settings: state.settings || {},
-    users: state.users || {},
+    users: state.users || {}, orders: state.orders || [],
     updated: new Date().toISOString(),
   }, null, 1);
   return new Blob([json], { type: "application/json" });

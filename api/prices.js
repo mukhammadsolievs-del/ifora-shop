@@ -7,7 +7,9 @@
 // POST { initData, action:"product", id|null, fields, data } → yangi mahsulot (id yo'q) yoki tahrirlash
 // POST { initData, action:"remove", id }                   → mahsulotni o'chirish
 const { checkInitData, ADMIN } = require("./_tg");
-const { loadState, saveState, uploadPhoto, trackUser } = require("./_store");
+const { loadState, saveState, saveQuiet, uploadPhoto, trackUser } = require("./_store");
+
+const STATUS = { new: "🆕 Yangi", confirmed: "✅ Tasdiqlandi", delivered: "🚚 Yetkazildi", cancelled: "❌ Bekor" };
 
 const ID_RE = /^[a-z0-9-]{1,40}$/i;
 const clip = (s, n = 60) => String(s || "").replace(/[\n\r]+/g, " ").trim().slice(0, n);
@@ -171,6 +173,12 @@ module.exports = async (req, res) => {
       if (req.body.resetBanners) st.banners = null;
       (Array.isArray(req.body.salesRemove) ? req.body.salesRemove : []).forEach((id) => { delete st.sales[id]; });
       (Array.isArray(req.body.usersRemove) ? req.body.usersRemove : []).forEach((id) => { delete st.users[String(id)]; });
+      if (Array.isArray(req.body.ordersRemove)) st.orders = (st.orders || []).filter((o) => !req.body.ordersRemove.includes(o.no));
+      if (req.body.salesSub && typeof req.body.salesSub === "object") {
+        for (const [id, n] of Object.entries(req.body.salesSub)) {
+          if (st.sales[id]) { st.sales[id] = Math.max(0, st.sales[id] - Math.round(+n || 0)); if (!st.sales[id]) delete st.sales[id]; }
+        }
+      }
       await saveState(st, "🛠 Xizmat: tiklash");
       return res.status(200).json(out(st));
     }
@@ -182,6 +190,20 @@ module.exports = async (req, res) => {
       st.settings = s;
       await saveState(st, "⚙️ " + (notes.join(", ") || "Sozlamalar"));
       return res.status(200).json(out(st));
+    }
+
+    // Buyurtmalar — faqat admin uchun
+    if (action === "orders") {
+      return res.status(200).json({ ok: true, orders: (st.orders || []).slice(0, 500) });
+    }
+    if (action === "orderStatus") {
+      const { key, status } = req.body;
+      if (!STATUS[status]) return res.status(400).json({ ok: false, error: "status" });
+      const o = (st.orders || []).find((x) => x.key === key);
+      if (!o) return res.status(404).json({ ok: false, error: "key" });
+      o.status = status; o.st = Date.now();
+      await saveQuiet(st, `🧾 № ${o.no}: ${STATUS[status]}`);
+      return res.status(200).json({ ok: true, order: o });
     }
 
     // Foydalanuvchilar ro'yxati — faqat admin uchun (ochiq GET'da hech qachon chiqmaydi)

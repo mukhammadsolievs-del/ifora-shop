@@ -332,8 +332,9 @@
     return vo ? vo.values.map((v, i) => [v, vo.prices[i] || p.price, i]) : [[p.unit ? "1 " + p.unit : "Narxi", p.price, 0]];
   };
   screens.prices = () => `<div class="page-h">${backBtn()}<h2>Mahsulotlar</h2></div>
-    <div class="adm-actions"><button class="add-new" data-edit="new">➕ Yangi mahsulot</button><button class="add-new alt" data-go="banners">🖼 Bannerlar</button>
-      <button class="add-new alt full" data-users>👥 Foydalanuvchilar</button></div>
+    <div class="adm-actions">
+      <button class="add-new alt" data-aorders>🧾 Buyurtmalar</button><button class="add-new alt" data-users>👥 Foydalanuvchilar</button>
+      <button class="add-new" data-edit="new">➕ Yangi mahsulot</button><button class="add-new alt" data-go="banners">🖼 Bannerlar</button></div>
     <p class="hint">📷 Rasmga bosing — rasm almashadi. ✏️ — nom, tavsif, turkum, o'chirish.<br>💰 Narxni yozib, pastdagi «Saqlash»ni bosing. Mijozlar ~1 daqiqada yangilanishni ko'radi.</p>
     ${PRODUCTS.map((p) => `<div class="pe" id="pe-${p.id}">
       <button class="pe-ph" data-photo="${p.id}" aria-label="Rasmni almashtirish"><img src="${esc(p.image)}" alt=""><span>📷</span></button>
@@ -463,6 +464,67 @@
       notify("success"); toast("O'chirildi");
       back();
     } catch (e) { notify("error"); toast("O'chirib bo'lmadi"); }
+  }
+
+  // =================== buyurtmalar (admin) ===================
+  const OST = { new: "🆕 Yangi", confirmed: "✅ Tasdiqlandi", delivered: "🚚 Yetkazildi", cancelled: "❌ Bekor" };
+
+  function openAdminOrders() {
+    ui.ao = null; ui.aoFilter = "all"; ui.aoOpen = null;
+    go("aorders");
+    adminPost({ action: "orders" })
+      .then((j) => { ui.ao = j.orders || []; if (route.name === "aorders") refresh(); })
+      .catch(() => { ui.ao = "error"; if (route.name === "aorders") refresh(); });
+  }
+  screens.aorders = () => {
+    const head = `<div class="page-h">${backBtn()}<h2>Buyurtmalar</h2></div>`;
+    if (ui.ao === null) return head + `<p class="hint" style="padding:30px 0;text-align:center">Yuklanmoqda...</p>`;
+    if (ui.ao === "error") return head + `<p class="hint" style="padding:30px 0;text-align:center">Yuklab bo'lmadi. Orqaga qaytib, qayta oching.</p>`;
+    const all = ui.ao;
+    const day0 = new Date(); day0.setHours(0, 0, 0, 0);
+    const mon0 = new Date(day0); mon0.setDate(1);
+    const live = all.filter((o) => o.status !== "cancelled");
+    const today = all.filter((o) => o.t >= day0.getTime()).length;
+    const month = live.filter((o) => o.t >= mon0.getTime());
+    const monthSum = month.reduce((s, o) => s + (o.total || 0), 0);
+    const fresh = all.filter((o) => o.status === "new").length;
+    const cnt = (s) => all.filter((o) => o.status === s).length;
+    const list = ui.aoFilter === "all" ? all : all.filter((o) => o.status === ui.aoFilter);
+    return head + `
+    <div class="kpis"><div><b>${fresh}</b>Yangi</div><div><b>${today}</b>Bugun</div><div><b>${month.length}</b>Shu oy</div><div><b class="sm">${fmt(monthSum).replace(" " + CONFIG.currency, "")}</b>Oy savdosi</div></div>
+    <div class="chips" style="padding:12px 16px 4px">${[["all", "Hammasi", all.length], ...Object.entries(OST).map(([k, v]) => [k, v, cnt(k)])]
+      .map(([k, label, n]) => `<button class="chip ${ui.aoFilter === k ? "on" : ""}" data-aof="${k}">${label} · ${n}</button>`).join("")}</div>
+    ${list.length ? list.map(orderCard).join("") : `<p class="hint" style="padding:24px 0;text-align:center">${all.length ? "Bu holatda buyurtma yo'q." : "Hali buyurtma yo'q. Yangi buyurtmalar shu yerda chiqadi."}</p>`}
+    <p class="hint" style="margin-top:10px">Har bir buyurtma chatingizga ham keladi. Ro'yxat 12.12.2026 dan beri yuritiladi.</p>
+    <div style="height:12px"></div>`;
+  };
+  function orderCard(o) {
+    const open = ui.aoOpen === o.key;
+    const items = o.items || [];
+    return `<div class="ao ${open ? "open" : ""} st-${esc(o.status)}">
+      <button class="ao-top" data-aoopen="${esc(o.key)}">
+        <div class="r1"><b>№ ${esc(o.no)}</b><span class="pill-st">${OST[o.status] || ""}</span></div>
+        <div class="r2">${esc(o.name || o.tgName || "—")} · ${dt(o.t)}</div>
+        <div class="r3"><span>${items.map((i) => esc(i.name) + " × " + i.qty).join(", ") || "—"}</span><b>${fmt(o.total || 0)}</b></div>
+      </button>
+      ${open ? `<div class="ao-body">
+        ${o.phone ? `<a class="ao-row" href="tel:${esc(o.phone.replace(/[^\d+]/g, ""))}">📞 ${esc(o.phone)}</a>` : ""}
+        ${o.tgUser ? `<button class="ao-row" data-uopen="${esc(o.tgUser)}">💬 @${esc(o.tgUser)} — yozish</button>` : ""}
+        <div class="ao-row">🚚 ${esc(o.delivery || "—")}</div>
+        ${o.addr ? `<div class="ao-row">📍 ${esc(o.addr)}</div>` : ""}
+        ${o.comment ? `<div class="ao-row">💬 ${esc(o.comment)}</div>` : ""}
+        <ul class="ao-items">${items.map((i) => `<li><span>${esc(i.name)}${i.opts ? ` <small>(${esc(i.opts)})</small>` : ""} × ${i.qty}</span><b>${fmt(i.price * i.qty)}</b></li>`).join("")}</ul>
+        <div class="ao-st">${Object.entries(OST).map(([k, v]) => `<button class="chip ${o.status === k ? "on" : ""}" data-aost="${k}" data-key="${esc(o.key)}">${v}</button>`).join("")}</div>
+      </div>` : ""}
+    </div>`;
+  }
+  async function setOrderStatus(key, status) {
+    const o = (ui.ao || []).find((x) => x.key === key);
+    if (!o || o.status === status) return;
+    const prev = o.status;
+    o.status = status; refresh();
+    try { await adminPost({ action: "orderStatus", key, status }); notify("success"); toast(OST[status]); }
+    catch (e) { o.status = prev; refresh(); notify("error"); toast("Saqlab bo'lmadi"); }
   }
 
   // =================== foydalanuvchilar (admin) ===================
@@ -713,7 +775,15 @@
       const r = await fetch(CONFIG.orderApi || "api/order", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ initData: tg.initData, text: order.text, no: order.no, items: order.items.map((i) => ({ id: i.id, qty: i.qty })) }),
+        body: JSON.stringify({
+          initData: tg.initData, text: order.text, no: order.no,
+          items: order.items.map((i) => ({ id: i.id, qty: i.qty })),
+          order: {
+            name: form.name.trim(), phone: form.phone.trim(), delivery: order.delivery,
+            addr: form.delivery !== "pickup" ? form.addr.trim() : "", comment: form.comment.trim(), total: order.total,
+            items: order.items.map((i) => ({ id: i.id, name: i.name, opts: i.opts, qty: i.qty, price: i.price })),
+          },
+        }),
       });
       const j = await r.json().catch(() => ({}));
       return r.ok && j.ok;
@@ -835,6 +905,10 @@
     if ("bdel" in ds) { haptic(); return removeBanner(); }
     if ("autob" in ds) { haptic(); return toggleAuto(); }
     if ("users" in ds) { haptic(); route.scroll = window.scrollY; return openUsers(); }
+    if ("aorders" in ds) { haptic(); route.scroll = window.scrollY; return openAdminOrders(); }
+    if (ds.aof) { ui.aoFilter = ds.aof; ui.aoOpen = null; haptic(); return refresh(); }
+    if (ds.aoopen) { ui.aoOpen = ui.aoOpen === ds.aoopen ? null : ds.aoopen; haptic(); return refresh(); }
+    if (ds.aost) { haptic("medium"); return setOrderStatus(ds.key, ds.aost); }
     if ("unotify" in ds) { haptic(); return toggleNotify(); }
     if (ds.uopen) { const url = "https://t.me/" + ds.uopen; if (inTG) tg.openTelegramLink(url); else window.open(url, "_blank"); return; }
 
