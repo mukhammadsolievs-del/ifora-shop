@@ -45,7 +45,8 @@
     const u = tg.initDataUnsafe.user;
     form.name = [u.first_name, u.last_name].filter(Boolean).join(" ");
   }
-  const ui = { cat: "all", sort: "pop", q: "", sel: null, added: false, lastOrder: null };
+  const ui = { cat: "all", sort: "pop", q: "", sel: null, added: false, lastOrder: null, banners: [] };
+  let CATALOG = {}; // serverdan: prices, images, items, removed, banners, sales, settings
 
   const saveCart = () => store.set("ifora_cart", cart);
   const count = () => cart.reduce((s, l) => s + l.qty, 0);
@@ -143,8 +144,34 @@
   // =================== screens ===================
   const screens = {};
 
+  // Sotuvlar bo'yicha: eng ko'p sotilganlar (serverdagi hisob)
+  const salesOf = (id) => ((CATALOG.sales || {})[id] || 0);
+  const topSellers = () => PRODUCTS.filter((p) => salesOf(p.id) > 0).sort((a, b) => salesOf(b.id) - salesOf(a.id));
+  const priceShort = (p) => (hasVariants(p) ? fmt(minPrice(p)) + "dan" : fmt(p.price));
+
+  // Bannerlar: avtomatik (eng ko'p sotilgan, yangi) + Ifora opa qo'shganlari
+  function manualBanners() {
+    const src = Array.isArray(CATALOG.banners) ? CATALOG.banners : BANNERS.map((b, i) => Object.assign({ id: "s" + i, src: b.image }, b));
+    return src.map((b) => Object.assign({}, b, { image: b.img ? imgUrl(b.img) : b.src }))
+      .filter((b) => b.image && (!b.product || byId[b.product]));
+  }
+  function bannerList() {
+    const manual = manualBanners();
+    if ((CATALOG.settings || {}).autoBanners === false) return manual;
+    const top = topSellers().slice(0, 2).map((p, i) => ({
+      auto: true, badge: i === 0 ? "🔥 Eng ko'p sotilgan" : "🔥 Xit", title: p.name,
+      text: `${p.subtitle ? p.subtitle + " · " : ""}${priceShort(p)}`, image: p.image, product: p.id,
+    }));
+    const fresh = PRODUCTS.filter((p) => p.isNew && !top.some((t) => t.product === p.id)).slice(0, 1).map((p) => ({
+      auto: true, badge: "✨ Yangi", title: p.name, text: `${p.subtitle ? p.subtitle + " · " : ""}${priceShort(p)}`, image: p.image, product: p.id,
+    }));
+    return [...top.slice(0, 1), ...fresh, ...manual, ...top.slice(1)].slice(0, 7);
+  }
+
   screens.home = () => {
-    const hits = PRODUCTS.filter((p) => p.hit);
+    const tops = topSellers();
+    const hits = [...tops, ...PRODUCTS.filter((p) => p.hit && !tops.includes(p))].slice(0, 8);
+    ui.banners = bannerList();
     const cats = CATEGORIES.filter((c) => c.id !== "all" && PRODUCTS.some((p) => p.category === c.id));
     return `
     <header class="hdr">
@@ -156,10 +183,10 @@
     </header>
 
     <div id="homeMain" ${ui.q ? "hidden" : ""}>
-      <div class="banners" id="banners">${BANNERS.map((b, i) => `
-        <button class="bn" data-banner="${i}"><img src="${esc(b.image)}" alt=""><div><h2>${esc(b.title)}</h2><p>${esc(b.text)}</p><span class="go">Ko'rish →</span></div></button>`).join("")}
+      ${ui.banners.length ? `<div class="banners" id="banners">${ui.banners.map((b, i) => `
+        <button class="bn" data-banner="${i}"><img src="${esc(b.image)}" alt="">${b.badge ? `<span class="bn-badge">${esc(b.badge)}</span>` : ""}<div><h2>${esc(b.title)}</h2>${b.text ? `<p>${esc(b.text)}</p>` : ""}<span class="go">Ko'rish →</span></div></button>`).join("")}
       </div>
-      <div class="dots" id="dots">${BANNERS.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("")}</div>
+      <div class="dots" id="dots">${ui.banners.length > 1 ? ui.banners.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("") : ""}</div>` : ""}
 
       <div class="tiles">${cats.map((c) => `
         <button class="tile" data-tile="${c.id}"><div class="c"><img src="${esc(c.image || PRODUCTS.find((p) => p.category === c.id).image)}" alt=""></div>${esc(c.name)}</button>`).join("")}
@@ -305,7 +332,7 @@
     return vo ? vo.values.map((v, i) => [v, vo.prices[i] || p.price, i]) : [[p.unit ? "1 " + p.unit : "Narxi", p.price, 0]];
   };
   screens.prices = () => `<div class="page-h">${backBtn()}<h2>Mahsulotlar</h2></div>
-    <button class="add-new" data-edit="new">➕ Yangi mahsulot qo'shish</button>
+    <div class="adm-actions"><button class="add-new" data-edit="new">➕ Yangi mahsulot</button><button class="add-new alt" data-go="banners">🖼 Bannerlar</button></div>
     <p class="hint">📷 Rasmga bosing — rasm almashadi. ✏️ — nom, tavsif, turkum, o'chirish.<br>💰 Narxni yozib, pastdagi «Saqlash»ni bosing. Mijozlar ~1 daqiqada yangilanishni ko'radi.</p>
     ${PRODUCTS.map((p) => `<div class="pe" id="pe-${p.id}">
       <button class="pe-ph" data-photo="${p.id}" aria-label="Rasmni almashtirish"><img src="${esc(p.image)}" alt=""><span>📷</span></button>
@@ -437,6 +464,80 @@
     } catch (e) { notify("error"); toast("O'chirib bo'lmadi"); }
   }
 
+  // =================== bannerlar (admin) ===================
+  const bannerSeed = () => BANNERS.map((b) => ({ title: b.title, text: b.text, image: b.image, product: b.product || "", category: b.category || "" }));
+  const linkOf = (b) => (b.product ? "prod:" + b.product : b.category ? "cat:" + b.category : "");
+
+  screens.banners = () => {
+    const auto = (CATALOG.settings || {}).autoBanners !== false;
+    const tops = topSellers().slice(0, 5);
+    return `<div class="page-h">${backBtn()}<h2>Bannerlar</h2></div>
+    <button class="pf-toggle ${auto ? "on" : ""}" data-autob style="margin:4px 16px 0;width:calc(100% - 32px)"><span class="sw"></span>
+      <span>Avtomatik bannerlar<small class="note" style="margin:2px 0 0">«🔥 Eng ko'p sotilgan» va «✨ Yangi» — sotuvga qarab o'zi almashadi</small></span></button>
+    <div class="stats"><h4>📊 Eng ko'p sotilganlar</h4>${tops.length
+      ? tops.map((p, i) => `<div><span>${i + 1}. ${esc(p.name)}</span><b>${salesOf(p.id)} ta</b></div>`).join("")
+      : `<p>Hali sotuv yo'q. Buyurtmalar kelgani sari shu yerda chiqadi.</p>`}</div>
+    <button class="add-new" data-bedit="new" style="margin-top:14px">➕ Banner qo'shish</button>
+    <p class="hint">Sizning bannerlaringiz (avtomatik bannerlar bilan birga aylanadi):</p>
+    ${manualBanners().map((b) => `<div class="be">
+      <img src="${esc(b.image)}" alt=""><div class="info"><h3>${esc(b.title)}</h3><small>${esc(b.text || "")}</small>
+      <small class="lnk">${b.product && byId[b.product] ? "→ " + esc(byId[b.product].name) : b.category ? "→ " + esc(catName(b.category)) : "→ Katalog"}</small></div>
+      <button class="pe-edit" data-bedit="${esc(b.id)}" aria-label="Tahrirlash">✏️</button></div>`).join("") || `<p class="hint">Hali banner yo'q.</p>`}
+    <div style="height:12px"></div>`;
+  };
+
+  function openBanner(id) {
+    const b = id === "new" ? null : manualBanners().find((x) => x.id === id);
+    ui.bdraft = { id: b ? b.id : null, title: b ? b.title : "", text: b ? b.text || "" : "", link: b ? linkOf(b) : "",
+      preview: b ? b.image : "", photoData: null };
+    go("bedit");
+  }
+  screens.bedit = () => {
+    const d = ui.bdraft, isNew = !d.id;
+    const opt = (v, label) => `<option value="${esc(v)}" ${d.link === v ? "selected" : ""}>${esc(label)}</option>`;
+    return `<div class="page-h">${backBtn()}<h2>${isNew ? "Yangi banner" : "Banner"}</h2></div>
+    <form class="pform" onsubmit="return false">
+      <button type="button" class="pf-photo wide ${d.preview ? "" : "empty"}" data-bphoto>
+        ${d.preview ? `<img src="${esc(d.preview)}" alt="">` : ""}<span>📷 ${d.preview ? "Rasmni almashtirish" : "Rasm tanlang (eni kengroq)"}</span></button>
+      <div class="f" id="bf-title"><label>Sarlavha</label><input data-bf="title" value="${esc(d.title)}" maxlength="60" placeholder="Masalan, 8-mart uchun sovg'alar"><div class="msg">Sarlavha yozing</div></div>
+      <div class="f"><label>Matn (ixtiyoriy)</label><input data-bf="text" value="${esc(d.text)}" maxlength="90" placeholder="Masalan, 20% chegirma, 105 000 so'mdan"></div>
+      <div class="f"><label>Bosilganda ochiladi</label><select class="sel" data-bf="link">
+        ${opt("", "Katalog")}
+        <optgroup label="Turkum">${CATEGORIES.filter((c) => c.id !== "all").map((c) => opt("cat:" + c.id, c.name)).join("")}</optgroup>
+        <optgroup label="Mahsulot">${PRODUCTS.map((p) => opt("prod:" + p.id, p.name)).join("")}</optgroup>
+      </select></div>
+      ${isNew ? "" : `<button type="button" class="pf-del" data-bdel>🗑 Bannerni o'chirish</button>`}
+    </form>`;
+  };
+
+  async function saveBanner() {
+    const d = ui.bdraft, isNew = !d.id;
+    $("#bf-title").classList.toggle("err", !d.title.trim());
+    if (isNew && !d.photoData) { notify("error"); return toast("Rasm tanlang"); }
+    if (!d.title.trim()) { notify("error"); return toast("Sarlavha yozing"); }
+    const btn = document.querySelector("[data-bsave]");
+    if (btn) { btn.disabled = true; btn.textContent = "Saqlanmoqda..."; }
+    try {
+      const j = await adminPost({ action: "banner", id: d.id, fields: { title: d.title, text: d.text, link: d.link }, data: d.photoData || undefined, seed: bannerSeed() });
+      applyCatalog(j); notify("success"); toast(isNew ? "Banner qo'shildi ✓" : "Saqlandi ✓"); back();
+    } catch (e) { notify("error"); toast("Saqlab bo'lmadi, qayta urinib ko'ring"); drawChrome(); }
+  }
+  async function removeBanner() {
+    const d = ui.bdraft;
+    const ok = await new Promise((res) => {
+      if (inTG && tg.isVersionAtLeast && tg.isVersionAtLeast("6.2")) tg.showConfirm(`«${d.title}» banneri o'chirilsinmi?`, res);
+      else res(window.confirm(`«${d.title}» banneri o'chirilsinmi?`));
+    });
+    if (!ok) return;
+    try { applyCatalog(await adminPost({ action: "bannerRemove", id: d.id, seed: bannerSeed() })); notify("success"); toast("O'chirildi"); back(); }
+    catch (e) { notify("error"); toast("O'chirib bo'lmadi"); }
+  }
+  async function toggleAuto() {
+    const next = (CATALOG.settings || {}).autoBanners === false;
+    try { applyCatalog(await adminPost({ action: "settings", autoBanners: next })); notify("success"); toast(next ? "Avtomatik bannerlar yoqildi" : "Avtomatik bannerlar o'chirildi"); refresh(); }
+    catch (e) { notify("error"); toast("Saqlab bo'lmadi"); }
+  }
+
   screens.orders = () => {
     if (!orders.length) return `<div class="page-h"><h2>Buyurtmalar</h2></div>
       <div class="empty"><div class="ico">❦</div><div class="big">Hali buyurtma yo'q</div>Bergan buyurtmalaringiz shu yerda saqlanadi.<button class="main-btn center" data-tab="home">Do'konga o'tish</button></div>`;
@@ -459,6 +560,8 @@
       barHTML = `<button class="main-btn" data-go="checkout"><span>Rasmiylashtirish</span><span>${fmt(subtotal())}</span></button>`;
     } else if (route.name === "prices") {
       barHTML = `<button class="main-btn center" data-saveprices>Narxlarni saqlash</button>`;
+    } else if (route.name === "bedit") {
+      barHTML = `<button class="main-btn center" data-bsave>${ui.bdraft && ui.bdraft.id ? "Saqlash" : "Qo'shish"}</button>`;
     } else if (route.name === "pedit") {
       barHTML = `<button class="main-btn center" data-dsave>${ui.draft && ui.draft.id ? "Saqlash" : "Qo'shish"}</button>`;
     } else if (route.name === "checkout") {
@@ -509,8 +612,9 @@
     clr.addEventListener("click", () => { q.value = ""; q.dispatchEvent(new Event("input")); q.focus(); });
     $("#sort").addEventListener("change", (e) => { ui.sort = e.target.value; refresh(); });
 
-    const bn = $("#banners"), dots = [...$("#dots").children];
-    if (!bn) return;
+    const bn = $("#banners");
+    if (!bn || ui.banners.length < 2) return;
+    const dots = [...$("#dots").children];
     let idx = 0;
     const step = () => bn.children[0].offsetWidth + 10;
     bn.addEventListener("scroll", () => {
@@ -523,7 +627,7 @@
     bn.addEventListener("pointerdown", stop);
     bannerTimer = setInterval(() => {
       if (!document.body.contains(bn)) return stop();
-      idx = (idx + 1) % BANNERS.length;
+      idx = (idx + 1) % ui.banners.length;
       bn.scrollTo({ left: idx * step(), behavior: "smooth" });
     }, 4500);
   }
@@ -558,7 +662,7 @@
       const r = await fetch(CONFIG.orderApi || "api/order", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ initData: tg.initData, text: order.text, no: order.no }),
+        body: JSON.stringify({ initData: tg.initData, text: order.text, no: order.no, items: order.items.map((i) => ({ id: i.id, qty: i.qty })) }),
       });
       const j = await r.json().catch(() => ({}));
       return r.ok && j.ok;
@@ -644,7 +748,8 @@
       return;
     }
     if (ds.banner) {
-      const b = BANNERS[+ds.banner]; haptic();
+      const b = ui.banners[+ds.banner]; haptic();
+      if (!b) return;
       if (b.product && byId[b.product]) { route.scroll = window.scrollY; return go("product", { id: b.product }); }
       ui.cat = b.category || "all"; refresh();
       const c = $("#catalog"); if (c) window.scrollTo({ top: c.offsetTop - 110, behavior: "smooth" });
@@ -673,6 +778,11 @@
     if ("dhit" in ds) { ui.draft.hit = !ui.draft.hit; haptic(); return refresh(); }
     if ("dsave" in ds) { haptic("medium"); return saveDraft(); }
     if ("ddel" in ds) { haptic(); return removeProduct(); }
+    if (ds.bedit) { haptic(); route.scroll = window.scrollY; return openBanner(ds.bedit); }
+    if ("bphoto" in ds) { ui.photoFor = "__banner"; photoInput.value = ""; photoInput.click(); return; }
+    if ("bsave" in ds) { haptic("medium"); return saveBanner(); }
+    if ("bdel" in ds) { haptic(); return removeBanner(); }
+    if ("autob" in ds) { haptic(); return toggleAuto(); }
 
     // orders
     if (ds.resend) { const o = orders.find((x) => x.no === ds.resend); if (o) openChat(o.text); return; }
@@ -689,6 +799,11 @@
   });
 
   document.addEventListener("input", (e) => {
+    if (e.target.dataset && e.target.dataset.bf && ui.bdraft) {
+      ui.bdraft[e.target.dataset.bf] = e.target.value;
+      const f = e.target.closest(".f"); if (f) f.classList.remove("err");
+      return;
+    }
     if (e.target.dataset && e.target.dataset.df && ui.draft) {
       ui.draft[e.target.dataset.df] = e.target.value;
       const f = e.target.closest(".f"); if (f) f.classList.remove("err");
@@ -714,14 +829,17 @@
   const imgUrl = (fid) => API + "img?f=" + encodeURIComponent(fid);
   function applyCatalog(j) {
     if (!j) return;
+    CATALOG = j;
     const items = j.items || {}, imgs = j.images || {}, removed = new Set(j.removed || []);
     const baseIds = new Set(BASE.map((p) => p.id));
     const WEEK2 = 14 * 24 * 3600 * 1000;
     const fresh = Object.entries(items)
       .filter(([id]) => !baseIds.has(id))
       .sort((a, b) => (b[1].created || 0) - (a[1].created || 0))
-      .map(([id, it]) => ({ id, name: "", subtitle: "", description: "", category: "", price: 0, image: "", options: [],
-        tag: Date.now() - (it.created || 0) < WEEK2 ? "Yangi" : "" }));
+      .map(([id, it]) => {
+        const recent = Date.now() - (it.created || 0) < WEEK2;
+        return { id, name: "", subtitle: "", description: "", category: "", price: 0, image: "", options: [], tag: recent ? "Yangi" : "", isNew: recent };
+      });
     const list = fresh.concat(BASE.map((b) => JSON.parse(JSON.stringify(b))));
 
     for (const p of list) {
@@ -791,11 +909,12 @@
   photoInput.addEventListener("change", async () => {
     const file = photoInput.files && photoInput.files[0], id = ui.photoFor;
     if (!file || !id) return;
-    if (id === "__draft") {
+    if (id === "__draft" || id === "__banner") {
       try {
         const b64 = await resizeImage(file);
-        ui.draft.photoData = b64;
-        ui.draft.preview = "data:image/jpeg;base64," + b64;
+        const d = id === "__draft" ? ui.draft : ui.bdraft;
+        d.photoData = b64;
+        d.preview = "data:image/jpeg;base64," + b64;
         refresh();
       } catch (e) { notify("error"); toast("Bu rasmni ochib bo'lmadi"); }
       return;

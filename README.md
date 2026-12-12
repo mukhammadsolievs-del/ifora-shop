@@ -54,7 +54,16 @@ Buyurtma raqami (`IF-123456`) bilan tayyor xabar Ifora opaning Telegram chatida 
 4. Hammasi bot chatidagi 📌 pin qilingan **ifora-catalog.json** hujjatida saqlanadi (rasmlar — Telegram serverlarida).
    **Uni o'chirmang va boshqa xabarni pin qilmang.** Har o'zgarishda yangi hujjat keladi — bu tarix ham bo'ladi.
 
-`products.js` — boshlang'ich (zaxira) katalog. Bannerlar, turkumlar ro'yxati va narxli variantlar
+## Bannerlar
+
+- **Avtomatik:** har buyurtmada sotilgan mahsulotlar sanaladi (jim, chatga xabar tushmaydi). Vitrinada o'zi
+  «🔥 Eng ko'p sotilgan», «🔥 Xit» (2-o'rin) va «✨ Yangi» (oxirgi 2 haftada qo'shilgan) bannerlari chiqadi.
+  "Xitlar" bo'limi ham eng ko'p sotilganlardan boshlanadi. ✏️ Tahrirlash → 🖼 Bannerlar'da o'chirib qo'yish mumkin.
+- **Qo'lda:** ✏️ Tahrirlash → 🖼 Bannerlar → ➕ Banner qo'shish: rasm, sarlavha, matn, bosilganda qaysi
+  turkum/mahsulot ochilishi. Har bir bannerni ✏️ bilan tahrirlash yoki o'chirish mumkin.
+- Bannerlar 4,5 soniyada o'zi aylanadi.
+
+`products.js` — boshlang'ich (zaxira) katalog. Turkumlar ro'yxati va narxli variantlar
 (masalan pion: to'plam / dona) hali kod orqali.
 - Bot nomi, tavsifi, logotipi va menyu tugmasi: GitHub → Actions → "Setup Telegram bot" → Run workflow
   (sozlamalar `.github/workflows/setup-bot.yml` ichida, token `BOT_TOKEN` secret'da).

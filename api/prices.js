@@ -11,7 +11,26 @@ const { loadState, saveState, uploadPhoto } = require("./_store");
 
 const ID_RE = /^[a-z0-9-]{1,40}$/i;
 const clip = (s, n = 60) => String(s || "").replace(/[\n\r]+/g, " ").trim().slice(0, n);
-const out = (st) => ({ ok: true, prices: st.prices, images: st.images, items: st.items, removed: st.removed });
+const out = (st) => ({
+  ok: true, prices: st.prices, images: st.images, items: st.items, removed: st.removed,
+  banners: st.banners, sales: st.sales, settings: st.settings,
+});
+
+// Bannerlar hali saqlanmagan bo'lsa — products.js dagi boshlang'ich bannerlardan nusxa
+function seedBanners(seed) {
+  return (Array.isArray(seed) ? seed : []).slice(0, 10).map((b, i) => ({
+    id: "s" + i,
+    title: clip(b.title, 60), text: clip(b.text, 90),
+    src: /^images\/[\w.-]{1,80}$/.test(b.image || "") ? b.image : "",
+    product: ID_RE.test(b.product || "") ? b.product : "",
+    category: ID_RE.test(b.category || "") ? b.category : "",
+  })).filter((b) => b.title && b.src);
+}
+function setLink(b, link) {
+  const m = String(link || "").match(/^(cat|prod):([a-z0-9-]{1,40})$/i);
+  b.product = m && m[1] === "prod" ? m[2] : "";
+  b.category = m && m[1] === "cat" ? m[2] : "";
+}
 
 function jpeg(data) {
   if (typeof data !== "string" || data.length > 4_000_000) { const e = new Error("size"); e.code = 413; throw e; }
@@ -22,7 +41,7 @@ function jpeg(data) {
 
 module.exports = async (req, res) => {
   if (req.method === "GET") {
-    const st = await loadState().catch((e) => { console.error(e); return { prices: {}, images: {}, items: {}, removed: [] }; });
+    const st = await loadState().catch((e) => { console.error(e); return { prices: {}, images: {}, items: {}, removed: [], banners: null, sales: {}, settings: {} }; });
     res.setHeader("Cache-Control", "s-maxage=10, stale-while-revalidate=50");
     return res.status(200).json(out(st));
   }
@@ -113,6 +132,47 @@ module.exports = async (req, res) => {
         st.removed = [...(st.removed || []), id];
       }
       await saveState(st, `🗑 ${name} o'chirildi`);
+      return res.status(200).json(out(st));
+    }
+
+    if (action === "banner") {
+      const { id: rawId, fields = {}, data, seed } = req.body;
+      if (!Array.isArray(st.banners)) st.banners = seedBanners(seed);
+      const isNew = !rawId;
+      const b = isNew ? { id: "b" + Date.now().toString(36) } : st.banners.find((x) => x.id === rawId);
+      if (!b) return res.status(404).json({ ok: false, error: "id" });
+      b.title = clip(fields.title, 60);
+      b.text = clip(fields.text, 90);
+      setLink(b, fields.link);
+      if (!b.title) return res.status(400).json({ ok: false, error: "title" });
+      if (data) { b.img = await uploadPhoto(jpeg(data), `🖼 Banner: ${b.title}`); delete b.src; }
+      if (isNew && !b.img) return res.status(400).json({ ok: false, error: "photo" });
+      if (isNew) st.banners.unshift(b);
+      await saveState(st, isNew ? `🖼 Yangi banner: ${b.title}` : `🖼 Banner tahrirlandi: ${b.title}`);
+      return res.status(200).json(out(st));
+    }
+
+    if (action === "bannerRemove") {
+      const { id, seed } = req.body;
+      if (!Array.isArray(st.banners)) st.banners = seedBanners(seed);
+      const b = st.banners.find((x) => x.id === id);
+      if (!b) return res.status(404).json({ ok: false, error: "id" });
+      st.banners = st.banners.filter((x) => x !== b);
+      await saveState(st, `🗑 Banner o'chirildi: ${b.title}`);
+      return res.status(200).json(out(st));
+    }
+
+    // Xizmat: bannerlarni products.js dagi boshlang'ich holatga qaytarish, sinov sotuvlarini tozalash
+    if (action === "maintenance") {
+      if (req.body.resetBanners) st.banners = null;
+      (Array.isArray(req.body.salesRemove) ? req.body.salesRemove : []).forEach((id) => { delete st.sales[id]; });
+      await saveState(st, "🛠 Xizmat: tiklash");
+      return res.status(200).json(out(st));
+    }
+
+    if (action === "settings") {
+      st.settings = Object.assign({}, st.settings, { autoBanners: !!req.body.autoBanners });
+      await saveState(st, `⚙️ Avtomatik bannerlar: ${st.settings.autoBanners ? "yoqildi" : "o'chirildi"}`);
       return res.status(200).json(out(st));
     }
 

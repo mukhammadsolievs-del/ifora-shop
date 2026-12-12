@@ -28,7 +28,7 @@ async function fileBuffer(file_id) {
 }
 
 async function loadState() {
-  const empty = { prices: {}, images: {}, names: {}, items: {}, removed: [] };
+  const empty = { prices: {}, images: {}, names: {}, items: {}, removed: [], banners: null, sales: {}, settings: {} };
   if (!ADMIN()) return empty;
   const r = await tg("getChat", { chat_id: ADMIN() });
   const pm = r.ok && r.result && r.result.pinned_message;
@@ -36,7 +36,11 @@ async function loadState() {
   if (pm.document && pm.document.file_name === FILE_NAME) {
     const { buf } = await fileBuffer(pm.document.file_id);
     const j = JSON.parse(buf.toString("utf8"));
-    return { prices: j.prices || {}, images: j.images || {}, names: j.names || {}, items: j.items || {}, removed: j.removed || [] };
+    return {
+      prices: j.prices || {}, images: j.images || {}, names: j.names || {}, items: j.items || {}, removed: j.removed || [],
+      banners: Array.isArray(j.banners) ? j.banners : null, sales: j.sales || {}, settings: j.settings || {},
+      _pin: pm.message_id,
+    };
   }
   const p = parseText(pm.text);
   return p ? { ...empty, prices: p } : empty;
@@ -60,16 +64,23 @@ function caption(state, note) {
   ].join("\n").slice(0, 1024);
 }
 
+function stateFile(state) {
+  const json = JSON.stringify({
+    prices: state.prices, images: state.images, names: state.names,
+    items: state.items || {}, removed: state.removed || [],
+    banners: state.banners || null, sales: state.sales || {}, settings: state.settings || {},
+    updated: new Date().toISOString(),
+  }, null, 1);
+  return new Blob([json], { type: "application/json" });
+}
+
+// Admin o'zgarishi: yangi hujjat yuborib, pin qiladi (chatda tarix qoladi)
 async function saveState(state, note) {
   const form = new FormData();
   form.append("chat_id", ADMIN());
   form.append("caption", caption(state, note));
   form.append("disable_notification", "true");
-  const json = JSON.stringify({
-    prices: state.prices, images: state.images, names: state.names,
-    items: state.items || {}, removed: state.removed || [], updated: new Date().toISOString(),
-  }, null, 1);
-  form.append("document", new Blob([json], { type: "application/json" }), FILE_NAME);
+  form.append("document", stateFile(state), FILE_NAME);
   const sent = await tgForm("sendDocument", form);
   if (!sent.ok) throw new Error("sendDocument: " + sent.description);
   const pin = await tg("pinChatMessage", { chat_id: ADMIN(), message_id: sent.result.message_id, disable_notification: true });
@@ -88,4 +99,16 @@ async function uploadPhoto(buf, cap) {
   return sizes[sizes.length - 1].file_id; // eng katta o'lcham
 }
 
-module.exports = { loadState, saveState, uploadPhoto, fileBuffer };
+// Jim saqlash (sotuvlar hisobi): pin qilingan hujjatning o'zini almashtiradi — chatga yangi xabar tushmaydi
+async function saveQuiet(state, note) {
+  if (!state._pin) return saveState(state, note);
+  const form = new FormData();
+  form.append("chat_id", ADMIN());
+  form.append("message_id", String(state._pin));
+  form.append("media", JSON.stringify({ type: "document", media: "attach://doc", caption: caption(state, note) }));
+  form.append("doc", stateFile(state), FILE_NAME);
+  const r = await tgForm("editMessageMedia", form);
+  if (!r.ok) return saveState(state, note);
+}
+
+module.exports = { loadState, saveState, saveQuiet, uploadPhoto, fileBuffer };
